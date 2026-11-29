@@ -211,6 +211,7 @@ const CalendarEngine = (function () {
       let isCustomLeave = false;
       let customLeaveDesc = '';
       let isWorkDay = defaultIsWorkDay;
+      let geraCarona = defaultIsWorkDay;
       let statusTipo = 'workday';
 
       if (override) {
@@ -218,13 +219,25 @@ const CalendarEngine = (function () {
         if (tipo === 'presencial' || tipo === 'trabalho' || tipo === 'trabalho_presencial') {
           // Usuário trabalhou presencialmente (mesmo sendo feriado ou fim de semana)
           isWorkDay = true;
+          geraCarona = true;
           isHoliday = false;
           holidayDesc = '';
           inRecess = false;
           isCustomLeave = false;
           statusTipo = 'workday';
+        } else if (tipo === 'transporte_proprio' || tipo === 'transporte-proprio' || tipo === 'transporte' || tipo === 'proprio') {
+          // Usuário trabalhou presencialmente com transporte próprio (veículo próprio / sem carona)
+          // Conta como dia trabalhado para VR (R$ 65) e salário normal, mas NÃO gera carona (R$ 0 em carona)
+          isWorkDay = true;
+          geraCarona = false;
+          isHoliday = false;
+          holidayDesc = '';
+          inRecess = false;
+          isCustomLeave = false;
+          statusTipo = 'transporte_proprio';
         } else if (tipo === 'abonada') {
           isWorkDay = false;
+          geraCarona = false;
           isHoliday = false;
           inRecess = false;
           isCustomLeave = true;
@@ -233,6 +246,7 @@ const CalendarEngine = (function () {
           customLeavesCount++;
         } else if (tipo === 'folga') {
           isWorkDay = false;
+          geraCarona = false;
           isHoliday = false;
           inRecess = false;
           isCustomLeave = true;
@@ -241,6 +255,7 @@ const CalendarEngine = (function () {
           customLeavesCount++;
         } else if (tipo === 'ferias') {
           isWorkDay = false;
+          geraCarona = false;
           isHoliday = false;
           inRecess = false;
           isCustomLeave = true;
@@ -249,6 +264,7 @@ const CalendarEngine = (function () {
           customLeavesCount++;
         } else if (tipo === 'feriado') {
           isWorkDay = false;
+          geraCarona = false;
           isHoliday = true;
           inRecess = false;
           isCustomLeave = false;
@@ -257,6 +273,7 @@ const CalendarEngine = (function () {
           holidaysCount++;
         } else if (tipo === 'fim_semana') {
           isWorkDay = false;
+          geraCarona = false;
           isHoliday = false;
           inRecess = false;
           isCustomLeave = false;
@@ -265,28 +282,36 @@ const CalendarEngine = (function () {
           // Fallback para regra padrão
           if (isWk) {
             statusTipo = 'weekend';
+            geraCarona = false;
           } else if (isHoliday) {
             statusTipo = 'holiday';
             holidaysCount++;
+            geraCarona = false;
           } else if (inRecess) {
             statusTipo = 'recess';
             holidaysCount++;
+            geraCarona = false;
           } else {
             statusTipo = 'workday';
+            geraCarona = true;
           }
         }
       } else {
         // Sem override: segue regra padrão oficial USP
         if (isWk) {
           statusTipo = 'weekend';
+          geraCarona = false;
         } else if (isHoliday) {
           statusTipo = 'holiday';
           holidaysCount++;
+          geraCarona = false;
         } else if (inRecess) {
           statusTipo = 'recess';
           holidaysCount++;
+          geraCarona = false;
         } else {
           statusTipo = 'workday';
+          geraCarona = true;
         }
       }
 
@@ -306,6 +331,7 @@ const CalendarEngine = (function () {
         isCustomLeave,
         customLeaveDesc,
         isWorkDay,
+        geraCarona,
         statusTipo,
         override,
         defaultInfo: {
@@ -384,11 +410,11 @@ const CalendarEngine = (function () {
     const currentMonthInfo = getMonthDaysInfo(year, monthIndex, customLeaves);
     const nextMonthInfo = getMonthDaysInfo(nextYear, nextMonthIndex, customLeaves);
 
-    // Parte A: Dias trabalhados no mês corrente a partir de startDay (inclusive) até o fim do mês
-    const daysInCurrentMonth = currentMonthInfo.days.filter(d => d.day >= startDay && d.isWorkDay);
+    // Parte A: Dias com carona no mês corrente a partir de startDay (inclusive) até o fim do mês
+    const daysInCurrentMonth = currentMonthInfo.days.filter(d => d.day >= startDay && (d.geraCarona !== undefined ? d.geraCarona : d.isWorkDay));
 
-    // Parte B: Dias trabalhados no mês subsequente a partir do dia 1 até endDay (inclusive)
-    const daysInNextMonth = nextMonthInfo.days.filter(d => d.day <= endDay && d.isWorkDay);
+    // Parte B: Dias com carona no mês subsequente a partir do dia 1 até endDay (inclusive)
+    const daysInNextMonth = nextMonthInfo.days.filter(d => d.day <= endDay && (d.geraCarona !== undefined ? d.geraCarona : d.isWorkDay));
 
     const cycleWorkingDaysCount = daysInCurrentMonth.length + daysInNextMonth.length;
     const caronaUnit = 60.0;

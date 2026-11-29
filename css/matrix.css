@@ -2864,6 +2864,12 @@ body {
   border-color: rgba(56, 189, 248, 0.55);
 }
 
+.cal-day-cell.custom-transporte-proprio {
+  background: rgba(6, 182, 212, 0.12);
+  border-color: rgba(6, 182, 212, 0.6);
+  box-shadow: inset 0 0 8px rgba(6, 182, 212, 0.1);
+}
+
 .cal-day-cell.has-override {
   box-shadow: inset 0 0 0 1px rgba(0, 255, 102, 0.25);
 }

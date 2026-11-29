@@ -4,6 +4,33 @@ Este arquivo consolida decisões arquiteturais, regras de negócio, auditorias e
 
 ---
 
+## [2026-11-29 12:45] - Matrix Finance v161: Opção "Transporte Próprio" no Calendário USP
+
+### 🎯 Demanda do Usuário
+Adicionar no calendário do Matrix a classificação de dia **"Transporte próprio"**, que desconta o dia de carona (diminui o valor total das caronas no ciclo salarial), mas **não desconta VR nem salário** (dia trabalhado normalmente com veículo próprio).
+
+### 🛠️ Implementação
+1. **Regra de Negócio em `CalendarEngine` (`js/calendar-engine.js`)**:
+   - Adicionado reconhecimento de override `tipo: 'transporte_proprio'` (e variantes `transporte-proprio`, `transporte`, `proprio`).
+   - Propriedade `geraCarona`:
+     - Dias normais de trabalho (`presencial`): `isWorkDay = true`, `geraCarona = true`.
+     - Dias com **Transporte Próprio** (`transporte_proprio`): `isWorkDay = true`, `geraCarona = false`.
+     - Folgas, férias, faltas abonadas e feriados: `isWorkDay = false`, `geraCarona = false`.
+   - `calculateCommuteAndVR`:
+     - `vrWorkingDaysCount` e `totalVR` continuam computando o dia normalmente (`isWorkDay === true`), preservando os R$ 65,00/dia de benefício e a contagem de trabalho presencial.
+     - `cycleWorkingDaysCount` e `totalCaronas` filtram `d.geraCarona`, subtraindo 1 dia de carona (R$ 60,00 a menos) no ciclo salarial do mês.
+2. **Interface e Modal (`index.html` e `js/app.js`)**:
+   - Inserida a opção de rádio **🚘 Transporte Próprio** no modal de edição de dia (`#calDayEditModalBackdrop`), com a descrição: *Presencial com veículo próprio • Sem Carona (R$ 0) • Gera VR (R$ 65)*.
+   - `renderCalendar()`: Células com transporte próprio exibem a tag `🚘 Próprio`, estilo visual ciano (`custom-transporte-proprio`), detalhe `Carona R$ 60 (riscado) • VR R$ 65` e tooltip explicativo.
+   - `salvarStatusDiaCalendario()`: Salva o status, limpa eventual trava manual de carona e recalcula a provisão de caronas em gastos fixos instantaneamente.
+3. **Estilos (`css/matrix.css`)**:
+   - Adicionada a classe `.cal-day-cell.custom-transporte-proprio` com background e borda ciano correspondentes ao tema Matrix.
+4. **Testes Automatizados (`test/calendar-transporte-proprio.test.js`)**:
+   - Validação matemática de que 1 dia como "transporte próprio" reduz a carona em R$ 60 e mantém o VR e dias úteis 100% intactos (44/44 testes passando).
+5. **Versão & Cache**: Atualizados para `matrix-finance-v161` em `index.html` e `sw.js`.
+
+---
+
 ## [2026-11-17 21:30] - Matrix Finance v159: Organização Automática dos Gastos Diários por Data
 
 ### 🐞 Problema

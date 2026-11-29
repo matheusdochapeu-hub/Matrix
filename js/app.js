@@ -7181,12 +7181,18 @@ function onModalCategoriaChange(catVal) {
         tagFull = '🏛️ Recesso USP';
         detail = '<span style="color:var(--cyan);">Recesso Fim de Ano</span>';
         tooltip = `Dia ${d.day} (${d.dayOfWeekStr}): Recesso oficial USP de fim de ano.`;
+      } else if (d.statusTipo === 'transporte_proprio') {
+        cellTypeClass = 'custom-transporte-proprio';
+        tagShort = '🚘 Próprio';
+        tagFull = '🚘 Transporte Próprio';
+        detail = '<span style="color:var(--text-muted);text-decoration:line-through;" title="Carona não cobrada">Carona R$ 60</span><span style="color:var(--matrix-green);font-weight:600;">VR R$ 65</span>';
+        tooltip = `Dia ${d.day} (${d.dayOfWeekStr}): Transporte Próprio. Presencial com veículo próprio: gera VR (R$ 65) e não cobra Carona (R$ 0). Clique para alterar.`;
       } else if (d.statusTipo === 'workday') {
         cellTypeClass = 'workday';
         tagShort = '🚗 USP';
         tagFull = '🚗 Presencial USP';
         detail = '<span>Carona R$ 60</span><span>VR R$ 65</span>';
-        tooltip = `Dia ${d.day} (${d.dayOfWeekStr}): Presencial na USP São Carlos. Clique para transformar em folga, abonada, etc.`;
+        tooltip = `Dia ${d.day} (${d.dayOfWeekStr}): Presencial na USP São Carlos. Clique para transformar em transporte próprio, folga, abonada, etc.`;
       }
 
       const isToday = isCurrentYearNow && isCurrentMonthNow && d.day === currentDayNow;
@@ -9936,6 +9942,7 @@ function onModalCategoriaChange(catVal) {
       motivoTexto = dayObj.override.motivo || '';
     } else {
       if (dayObj.statusTipo === 'workday') selectedTipo = 'presencial';
+      else if (dayObj.statusTipo === 'transporte_proprio') selectedTipo = 'transporte_proprio';
       else if (dayObj.statusTipo === 'holiday') selectedTipo = 'feriado';
       else if (dayObj.statusTipo === 'weekend') selectedTipo = 'fim_semana';
       else selectedTipo = 'padrao';
@@ -9983,7 +9990,8 @@ function onModalCategoriaChange(catVal) {
       state.calendarioCustom.folgas = state.calendarioCustom.folgas.filter(f => f.data !== dateStr);
     } else {
       let defaultLabel = 'Trabalho Presencial (USP)';
-      if (tipo === 'folga') defaultLabel = 'Folga';
+      if (tipo === 'transporte_proprio') defaultLabel = 'Transporte Próprio';
+      else if (tipo === 'folga') defaultLabel = 'Folga';
       else if (tipo === 'ferias') defaultLabel = 'Férias';
       else if (tipo === 'abonada') defaultLabel = 'Falta Abonada';
       else if (tipo === 'feriado') defaultLabel = 'Feriado / Ponto Facultativo';
@@ -10014,6 +10022,7 @@ function onModalCategoriaChange(catVal) {
     if (!monthData.fixos) monthData.fixos = [];
     let caronaItem = monthData.fixos.find(f => f.nome && f.nome.toLowerCase().includes('carona'));
     if (caronaItem) {
+      delete caronaItem.valorManual;
       caronaItem.valor = commute.totalCaronas;
     } else {
       monthData.fixos.push({
@@ -10053,7 +10062,7 @@ function onModalCategoriaChange(catVal) {
       banner.innerHTML = `<span class="cal-banner-inline">✅ <strong>${monthName}/${yearStr} ATUALIZADO!</strong> VR: ${formatBRL(commute.totalVR)} (${commute.vrWorkingDaysCount}d) • Caronas: ${formatBRL(commute.totalCaronas)} (${commute.commuteWorkingDaysCount}d no ciclo ${cycleTxt})</span>`;
       setTimeout(() => {
         banner.classList.remove('saved-flash');
-        banner.innerHTML = `<span class="cal-banner-inline">📅 <strong id="calBannerMonthText">${calSelectedMonth} de ${calSelectedYear}</strong> • Toque em qualquer dia para alterar (presencial, folga, abonada, feriado).</span>`;
+        banner.innerHTML = `<span class="cal-banner-inline">📅 <strong id="calBannerMonthText">${calSelectedMonth} de ${calSelectedYear}</strong> • Toque em qualquer dia para alterar (presencial, transporte próprio, folga, abonada).</span>`;
       }, 4000);
     }
   }
@@ -10100,7 +10109,7 @@ function onModalCategoriaChange(catVal) {
       banner.innerHTML = `<span class="cal-banner-inline">✅ <strong>Sincronizado no Fluxo!</strong> VR Mês: ${formatBRL(commute.totalVR)} (${commute.vrWorkingDaysCount}d) • Caronas: ${formatBRL(commute.totalCaronas)} (${commute.commuteWorkingDaysCount}d no ciclo ${cycleTxt})</span>`;
       setTimeout(() => {
         banner.classList.remove('saved-flash');
-        banner.innerHTML = `<span class="cal-banner-inline">📅 <strong id="calBannerMonthText">${calSelectedMonth} de ${calSelectedYear}</strong> • Toque em qualquer dia para alterar (presencial, folga, abonada, feriado).</span>`;
+        banner.innerHTML = `<span class="cal-banner-inline">📅 <strong id="calBannerMonthText">${calSelectedMonth} de ${calSelectedYear}</strong> • Toque em qualquer dia para alterar (presencial, transporte próprio, folga, abonada).</span>`;
       }, 4000);
     } else {
       alert(`Caronas (${formatBRL(commute.totalCaronas)}) e VR (${formatBRL(commute.totalVR)}) sincronizados com sucesso para ${monthName}/${yearStr}!`);
