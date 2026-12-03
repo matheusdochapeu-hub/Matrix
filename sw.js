@@ -1,4 +1,4 @@
-const CACHE_NAME = 'matrix-finance-v161';
+const CACHE_NAME = 'matrix-finance-v162';
 const ASSETS_TO_CACHE = [
   './',
   './index.html',
@@ -16,6 +16,8 @@ const ASSETS_TO_CACHE = [
   './js/calendar-engine.js',
   './js/amortization-engine.js',
   './js/scenario-simulator.js',
+  './js/vendor/pdf.min.js',
+  './js/vendor/pdf.worker.min.js',
   './js/pdf-reader.js',
   './nexo-theme.css',
   './js/faturas-data.js',

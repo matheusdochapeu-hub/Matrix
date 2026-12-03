@@ -10402,7 +10402,9 @@ function onModalCategoriaChange(catVal) {
 
     fileInput.addEventListener('change', (e) => {
       if (e.target.files && e.target.files.length > 0) {
-        handleHoleriteFile(e.target.files[0]);
+        const selectedFile = e.target.files[0];
+        e.target.value = '';
+        handleHoleriteFile(selectedFile);
       }
     });
   }
@@ -10411,7 +10413,9 @@ function onModalCategoriaChange(catVal) {
     try {
       const res = await PdfHoleriteReader.processPdfFile(file);
       preencherFormularioHolerite(res);
-      const conf = confirm(`Holerite identificado: ${res.orgao} - ${res.competencia || 'Lido com sucesso'}!\n\nSalário Líquido: ${formatBRL(res.liquido || 0)}\n\nDeseja lançar este holerite automaticamente no mês de ${res.mesNome || 'Novembro'}/${res.ano || '2026'} agora?`);
+      const mesAlvo = res.mesNome || document.getElementById('hlMes')?.value || currentMonth || 'Novembro';
+      const anoAlvo = res.ano || document.getElementById('hlAno')?.value || currentYear || '2026';
+      const conf = confirm(`Holerite identificado: ${res.orgao} - ${res.competencia || (mesAlvo + '/' + anoAlvo)}!\n\nSalário Líquido: ${formatBRL(res.liquido || 0)}\n\nDeseja lançar este holerite automaticamente no mês de ${mesAlvo}/${anoAlvo} agora?`);
       if (conf) {
         salvarHoleriteManual();
       } else {
@@ -10423,16 +10427,32 @@ function onModalCategoriaChange(catVal) {
   }
 
   function preencherFormularioHolerite(h) {
-    if (h.vencimentoBruto) document.getElementById('hlVencimento').value = h.vencimentoBruto;
-    if (h.auxilioSaude) document.getElementById('hlAuxSaude').value = h.auxilioSaude;
-    if (h.descontoVr) document.getElementById('hlDescontoVr').value = h.descontoVr;
-    if (h.sindicato) document.getElementById('hlSindicato').value = h.sindicato;
-    if (h.inss) document.getElementById('hlInss').value = h.inss;
-    if (h.irrf) document.getElementById('hlIr').value = h.irrf;
-    if (h.fgts) document.getElementById('hlFgts').value = h.fgts;
-    if (h.liquido) document.getElementById('hlLiquido').value = h.liquido;
-    if (h.ano) document.getElementById('hlAno').value = h.ano;
-    if (h.mesNome) document.getElementById('hlMes').value = h.mesNome;
+    const setVal = (id, v) => {
+      const el = document.getElementById(id);
+      if (el && v !== undefined && v !== null) el.value = v;
+    };
+    if (h.vencimentoBruto > 0) setVal('hlVencimento', h.vencimentoBruto);
+    if (h.auxilioSaude >= 0 && (h.auxilioSaude > 0 || h.itens?.length)) setVal('hlAuxSaude', h.auxilioSaude);
+    if (h.descontoVr >= 0 && (h.descontoVr > 0 || h.itens?.length)) setVal('hlDescontoVr', h.descontoVr);
+    if (h.sindicato >= 0 && (h.sindicato > 0 || h.itens?.length)) setVal('hlSindicato', h.sindicato);
+    if (h.inss >= 0 && (h.inss > 0 || h.itens?.length)) setVal('hlInss', h.inss);
+    if (h.irrf >= 0 && (h.irrf > 0 || h.itens?.length)) setVal('hlIr', h.irrf);
+    if (h.fgts > 0) setVal('hlFgts', h.fgts);
+    if (h.liquido > 0) setVal('hlLiquido', h.liquido);
+    if (h.ano) {
+      const anoSel = document.getElementById('hlAno');
+      if (anoSel) {
+        const anoStr = String(h.ano);
+        if (!Array.from(anoSel.options).some(o => o.value === anoStr)) {
+          const opt = document.createElement('option');
+          opt.value = anoStr;
+          opt.textContent = anoStr;
+          anoSel.appendChild(opt);
+        }
+        anoSel.value = anoStr;
+      }
+    }
+    if (h.mesNome) setVal('hlMes', h.mesNome);
   }
 
   function salvarHoleriteManual() {
@@ -10491,7 +10511,9 @@ function onModalCategoriaChange(catVal) {
     if (!month.receitas) month.receitas = [];
     if (!month.totais) month.totais = {};
 
-    let salItem = month.receitas.find(r => r.nome.toLowerCase().includes('salário') || r.id.startsWith('rec_sal'));
+    const isMpsp = orgao.toUpperCase().includes('MPSP');
+    let salItem = month.receitas.find(r => r && r.id && String(r.id).startsWith('rec_sal'))
+      || month.receitas.find(r => r && r.nome && r.nome.toLowerCase().includes('salário') && !/13[ºo°]?|d[ée]cimo/i.test(r.nome));
     const salNome = isMpsp ? 'Salário Líquido MPSP (Bradesco)' : 'Salário Líquido USP (Banco do Brasil)';
     if (salItem) {
       salItem.valor = liquido;
@@ -10499,7 +10521,7 @@ function onModalCategoriaChange(catVal) {
       salItem.nome = salNome;
     } else {
       month.receitas.unshift({
-        id: 'rec_sal_' + mes,
+        id: `rec_sal_${mes}_${ano}`,
         nome: salNome,
         valor: liquido,
         categoria: 'Salário / Proventos',

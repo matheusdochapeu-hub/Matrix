@@ -5,14 +5,46 @@
  */
 
 const PdfHoleriteReader = (function () {
+  const MONTHS = [
+    'Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho',
+    'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro'
+  ];
+
+  function normalizeMonthName(raw) {
+    if (!raw) return '';
+    const clean = String(raw)
+      .trim()
+      .toLowerCase()
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '');
+    const found = MONTHS.find(m =>
+      m.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '') === clean
+    );
+    return found || (raw.charAt(0).toUpperCase() + raw.slice(1).toLowerCase());
+  }
+
+  function toFloat(valStr) {
+    if (!valStr) return 0;
+    return parseFloat(String(valStr).replace(/\./g, '').replace(',', '.').trim()) || 0;
+  }
+
+  // Extrai o valor monetário PT-BR (ex: 6.264,04) mesmo quando há coluna de referência/dias antes
+  function extractRubricaValue(text, regex) {
+    const m = text.match(regex);
+    if (!m) return 0;
+    const raw = m[2] || m[1];
+    return toFloat(raw);
+  }
 
   // Regex e extratores para formato USP Marteweb
   function parseUspText(fullText) {
+    const text = String(fullText || '').replace(/\s+/g, ' ');
+    const now = new Date();
     const result = {
       tipo: 'USP',
       orgao: 'Universidade de São Paulo (USP)',
       competencia: '',
-      ano: 2026,
+      ano: now.getFullYear(),
       mesNome: '',
       vencimentoBruto: 0,
       auxilioSaude: 0,
@@ -27,81 +59,86 @@ const PdfHoleriteReader = (function () {
       itens: []
     };
 
-    // Competência ex: "Demonstrativo de Pagamento de Outubro/2026"
-    const compMatch = fullText.match(/Demonstrativo\s+de\s+Pagamento\s+de\s+([A-Za-zçã]+)\/(\d{4})/i);
+    // Competência ex: "Demonstrativo de Pagamento de Novembro/2026" ou "Referência: 11/2026"
+    const compMatch = text.match(/Demonstrativo\s+de\s+Pagamento\s+(?:de\s+)?([A-Za-zÀ-ÿ]+)\s*\/\s*(\d{4})/i)
+      || text.match(/(?:Compet[êe]ncia|Refer[êe]ncia|M[êe]s\s*\/\s*Ano|Folha)\s*[:\-]?\s*([A-Za-zÀ-ÿ]+)\s*\/\s*(\d{4})/i);
     if (compMatch) {
-      result.mesNome = compMatch[1].charAt(0).toUpperCase() + compMatch[1].slice(1).toLowerCase();
+      result.mesNome = normalizeMonthName(compMatch[1]);
       result.ano = parseInt(compMatch[2], 10);
       result.competencia = `${result.ano}-${result.mesNome}`;
+    } else {
+      const numCompMatch = text.match(/(?:Compet[êe]ncia|Refer[êe]ncia|M[êe]s\s*\/\s*Ano|Pagamento)\s*[:\-]?\s*(\d{2})\s*\/\s*(20\d{2})/i);
+      if (numCompMatch) {
+        const mIdx = parseInt(numCompMatch[1], 10) - 1;
+        if (mIdx >= 0 && mIdx < 12) {
+          result.mesNome = MONTHS[mIdx];
+          result.ano = parseInt(numCompMatch[2], 10);
+          result.competencia = `${result.ano}-${result.mesNome}`;
+        }
+      }
     }
 
-    // Função auxiliar para converter string PT-BR em float
-    function toFloat(valStr) {
-      if (!valStr) return 0;
-      return parseFloat(valStr.replace(/\./g, '').replace(',', '.').trim()) || 0;
-    }
-
-    // 220 Vencimento
-    const vencMatch = fullText.match(/220\s+Vencimento\s+([\d\.,]+)/i);
-    if (vencMatch) {
-      result.vencimentoBruto = toFloat(vencMatch[1]);
+    // 220 Vencimento (aceita opcionalmente coluna de quantidade/dias antes do valor)
+    const vencVal = extractRubricaValue(text, /\b220\s+Vencimento\b(?:\s+\d{1,3}(?:[,\.]\d{1,2})?)?\s+([\d\.]+,\d{2})/i);
+    if (vencVal > 0) {
+      result.vencimentoBruto = vencVal;
       result.itens.push({ cod: '220', desc: 'Vencimento', tipo: 'Vencimento', valor: result.vencimentoBruto });
     }
 
     // 709 Auxílio-Saúde USP
-    const auxSaudeMatch = fullText.match(/709\s+Aux[íi]lio-Sa[úu]de\s+USP\s+([\d\.,]+)/i);
-    if (auxSaudeMatch) {
-      result.auxilioSaude = toFloat(auxSaudeMatch[1]);
+    const auxSaudeVal = extractRubricaValue(text, /\b709\s+Aux[íi]lio[\s\-]+Sa[úu]de(?:\s+USP)?\b(?:\s+\d{1,3}(?:[,\.]\d{1,2})?)?\s+([\d\.]+,\d{2})/i);
+    if (auxSaudeVal > 0) {
+      result.auxilioSaude = auxSaudeVal;
       result.itens.push({ cod: '709', desc: 'Auxílio-Saúde USP', tipo: 'Vencimento', valor: result.auxilioSaude });
     }
 
     // 339 Vale Refeição
-    const vrMatch = fullText.match(/339\s+Vale\s+Refei[çc][ãa]o\s+([\d\.,]+)/i);
-    if (vrMatch) {
-      result.descontoVr = toFloat(vrMatch[1]);
+    const vrVal = extractRubricaValue(text, /\b339\s+Vale\s+Refei[çc][ãa]o\b(?:\s+\d{1,3}(?:[,\.]\d{1,2})?)?\s+([\d\.]+,\d{2})/i);
+    if (vrVal > 0) {
+      result.descontoVr = vrVal;
       result.itens.push({ cod: '339', desc: 'Vale Refeição (Desconto)', tipo: 'Desconto', valor: result.descontoVr });
     }
 
-    // 197 Sindicato Trabalhadores da Usp
-    const sindMatch = fullText.match(/197\s+Sindicato\s+Trabalhadores\s+da\s+Usp\s+([\d\.,]+)/i);
-    if (sindMatch) {
-      result.sindicato = toFloat(sindMatch[1]);
+    // 197 Sindicato Trabalhadores da USP
+    const sindVal = extractRubricaValue(text, /\b197\s+Sindicato[^\d]*?(?:\d{1,3}(?:[,\.]\d{1,2})?\s+)?([\d\.]+,\d{2})/i);
+    if (sindVal > 0) {
+      result.sindicato = sindVal;
       result.itens.push({ cod: '197', desc: 'Sindicato Sintusp', tipo: 'Desconto', valor: result.sindicato });
     }
 
-    // 113 Inss
-    const inssMatch = fullText.match(/113\s+Inss\s+([\d\.,]+)/i);
-    if (inssMatch) {
-      result.inss = toFloat(inssMatch[1]);
+    // 113 INSS
+    const inssVal = extractRubricaValue(text, /\b113\s+Inss\b(?:\s+\d{1,3}(?:[,\.]\d{1,2})?)?\s+([\d\.]+,\d{2})/i);
+    if (inssVal > 0) {
+      result.inss = inssVal;
       result.itens.push({ cod: '113', desc: 'INSS', tipo: 'Desconto', valor: result.inss });
     }
 
     // 108 Imposto de Renda
-    const irMatch = fullText.match(/108\s+Imposto\s+de\s+Renda\s+([\d\.,]+)/i);
-    if (irMatch) {
-      result.irrf = toFloat(irMatch[1]);
+    const irVal = extractRubricaValue(text, /\b108\s+Imposto\s+de\s+Renda\b(?:\s+\d{1,3}(?:[,\.]\d{1,2})?)?\s+([\d\.]+,\d{2})/i);
+    if (irVal > 0) {
+      result.irrf = irVal;
       result.itens.push({ cod: '108', desc: 'Imposto de Renda (IRRF)', tipo: 'Desconto', valor: result.irrf });
     }
 
-    // F.G.T.S.
-    const fgtsMatch = fullText.match(/F\.?G\.?T\.?S\.?\s*[:\s]*([\d\.,]+)/i);
+    // F.G.T.S. (valor depositado)
+    const fgtsMatch = text.match(/F\.?G\.?T\.?S\.?(?:\s+do\s+M[êe]s|\s+Depositado)?\s*[:\sR\$]*([\d\.]+,\d{2})/i);
     if (fgtsMatch) {
       result.fgts = toFloat(fgtsMatch[1]);
     }
 
     // Total de Vantagens e Total de Descontos
-    const totVantMatch = fullText.match(/Total\s+de\s+Vantagens\s*[:\s]*([\d\.,]+)/i);
+    const totVantMatch = text.match(/Total\s+de\s+Vantagens\s*[:\sR\$]*([\d\.]+,\d{2})/i);
     if (totVantMatch) result.totalVantagens = toFloat(totVantMatch[1]);
 
-    const totDescMatch = fullText.match(/Total\s+de\s+Descontos\s*[:\s]*([\d\.,]+)/i);
+    const totDescMatch = text.match(/Total\s+de\s+Descontos\s*[:\sR\$]*([\d\.]+,\d{2})/i);
     if (totDescMatch) result.totalDescontos = toFloat(totDescMatch[1]);
 
-    // Líquido
-    const liqMatch = fullText.match(/L[íi]quido\s*[:\s]*([\d\.,]+)/i);
+    // Líquido (prefere "Valor Líquido" ou "Líquido a Receber" ou último "Líquido")
+    const liqMatch = text.match(/(?:Valor\s+)?L[íi]quido(?:\s+a\s+Receber)?\s*[:\sR\$]*([\d\.]+,\d{2})/i);
     if (liqMatch) {
       result.liquido = toFloat(liqMatch[1]);
     } else if (result.totalVantagens && result.totalDescontos) {
-      result.liquido = result.totalVantagens - result.totalDescontos;
+      result.liquido = Math.round((result.totalVantagens - result.totalDescontos) * 100) / 100;
     }
 
     return result;
@@ -109,11 +146,13 @@ const PdfHoleriteReader = (function () {
 
   // Regex para formato MPSP
   function parseMpspText(fullText) {
+    const text = String(fullText || '').replace(/\s+/g, ' ');
+    const now = new Date();
     const result = {
       tipo: 'MPSP',
       orgao: 'Ministério Público de São Paulo (MPSP)',
       competencia: '',
-      ano: 2026,
+      ano: now.getFullYear(),
       mesNome: '',
       vencimentoBruto: 0,
       totalVantagens: 0,
@@ -122,38 +161,60 @@ const PdfHoleriteReader = (function () {
       itens: []
     };
 
-    function toFloat(valStr) {
-      if (!valStr) return 0;
-      return parseFloat(valStr.replace(/\./g, '').replace(',', '.').trim()) || 0;
-    }
-
-    const compMatch = fullText.match(/FOLHA\s+NORMAL\s*-\s*(\d{2})\/(\d{4})/i);
+    const compMatch = text.match(/FOLHA\s+NORMAL\s*-\s*(\d{2})\/(\d{4})/i);
     if (compMatch) {
       const monthNum = parseInt(compMatch[1], 10);
       result.ano = parseInt(compMatch[2], 10);
-      const months = ['Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho', 'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro'];
-      result.mesNome = months[monthNum - 1] || '';
+      result.mesNome = MONTHS[monthNum - 1] || '';
       result.competencia = `${result.ano}-${result.mesNome}`;
     }
 
-    const liqMatch = fullText.match(/L[íi]quido\s+a\s+Receber\s*[:\s]*([\d\.,]+)/i);
+    const liqMatch = text.match(/L[íi]quido\s+a\s+Receber\s*[:\sR\$]*([\d\.]+,\d{2})/i);
     if (liqMatch) result.liquido = toFloat(liqMatch[1]);
 
-    const totVantMatch = fullText.match(/Total\s+Vencimentos\s*[:\s]*([\d\.,]+)/i);
+    const totVantMatch = text.match(/Total\s+Vencimentos\s*[:\sR\$]*([\d\.]+,\d{2})/i);
     if (totVantMatch) result.totalVantagens = toFloat(totVantMatch[1]);
 
-    const totDescMatch = fullText.match(/Total\s+Descontos\s*[:\s]*([\d\.,]+)/i);
+    const totDescMatch = text.match(/Total\s+Descontos\s*[:\sR\$]*([\d\.]+,\d{2})/i);
     if (totDescMatch) result.totalDescontos = toFloat(totDescMatch[1]);
 
     return result;
   }
 
-  // Leitura usando PDF.js (se disponível globalmente)
-  async function extractTextFromPdfData(arrayBuffer) {
-    if (typeof pdfjsLib === 'undefined') {
-      throw new Error('Biblioteca PDF.js não carregada. Você pode lançar os valores manualmente abaixo.');
+  function getPdfJsLib() {
+    if (typeof window !== 'undefined' && window.pdfjsLib) return window.pdfjsLib;
+    if (typeof pdfjsLib !== 'undefined') return pdfjsLib;
+    return null;
+  }
+
+  function ensureWorkerConfigured(lib) {
+    if (!lib || !lib.GlobalWorkerOptions) return;
+    if (!lib.GlobalWorkerOptions.workerSrc) {
+      try {
+        lib.GlobalWorkerOptions.workerSrc = new URL('js/vendor/pdf.worker.min.js', window.location.href).href;
+      } catch (e) {
+        lib.GlobalWorkerOptions.workerSrc = './js/vendor/pdf.worker.min.js';
+      }
     }
-    const pdf = await pdfjsLib.getDocument({ data: arrayBuffer }).promise;
+  }
+
+  // Leitura usando PDF.js local (offline-first, com fallback sem worker caso o ambiente bloqueie Worker)
+  async function extractTextFromPdfData(arrayBuffer) {
+    const lib = getPdfJsLib();
+    if (!lib) {
+      throw new Error('Biblioteca PDF.js não carregada. Atualize a página (Ctrl+F5) ou lance os valores manualmente abaixo.');
+    }
+
+    ensureWorkerConfigured(lib);
+
+    let pdf;
+    try {
+      pdf = await lib.getDocument({ data: arrayBuffer.slice(0) }).promise;
+    } catch (workerErr) {
+      // Fallback sem Web Worker caso a política do navegador/webview bloqueie o worker local
+      pdf = await lib.getDocument({ data: arrayBuffer.slice(0), disableWorker: true }).promise;
+    }
+
     let fullText = '';
     for (let pageNum = 1; pageNum <= pdf.numPages; pageNum++) {
       const page = await pdf.getPage(pageNum);
@@ -168,9 +229,9 @@ const PdfHoleriteReader = (function () {
     const arrayBuffer = await file.arrayBuffer();
     const text = await extractTextFromPdfData(arrayBuffer);
 
-    if (text.includes('UNIVERSIDADE DE SÃO PAULO') || text.includes('Marteweb') || text.includes('USP')) {
+    if (/UNIVERSIDADE\s+DE\s+S[ÃA]O\s+PAULO|Marteweb|\bUSP\b/i.test(text)) {
       return parseUspText(text);
-    } else if (text.includes('MINISTÉRIO PÚBLICO') || text.includes('MPSP')) {
+    } else if (/MINIST[ÉE]RIO\s+P[ÚU]BLICO|\bMPSP\b/i.test(text)) {
       return parseMpspText(text);
     } else {
       // Tenta parsing genérico USP
@@ -181,6 +242,7 @@ const PdfHoleriteReader = (function () {
   return {
     parseUspText,
     parseMpspText,
+    extractTextFromPdfData,
     processPdfFile
   };
 })();

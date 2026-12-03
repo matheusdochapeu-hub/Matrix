@@ -16,7 +16,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
   
-  <link rel="stylesheet" href="css/matrix.css?v=161">
+  <link rel="stylesheet" href="css/matrix.css?v=162">
 <link rel="stylesheet" href="nexo-theme.css">
 </head>
 <body>
@@ -3025,18 +3025,28 @@
   </div>
 
   <!-- SCRIPTS -->
-  <script src="js/seed-data.js?v=161"></script>
-  <script src="js/matrix-rain.js?v=161"></script>
-  <script src="js/db.js?v=161"></script>
-  <script src="js/calendar-engine.js?v=161"></script>
-  <script src="js/amortization-engine.js?v=161"></script>
-  <script src="js/scenario-simulator.js?v=161"></script>
-  <script src="js/pdf-reader.js?v=161"></script>
-  <script src="js/faturas-data.js?v=161"></script>
-<script src="js/satellite-connectors.js?v=161"></script>
-  <script src="js/sync-engine.js?v=161"></script>
-  <script src="js/market-quotes.js?v=161"></script>
-  <script src="js/app.js?v=161"></script>
+  <script src="js/seed-data.js?v=162"></script>
+  <script src="js/matrix-rain.js?v=162"></script>
+  <script src="js/db.js?v=162"></script>
+  <script src="js/calendar-engine.js?v=162"></script>
+  <script src="js/amortization-engine.js?v=162"></script>
+  <script src="js/scenario-simulator.js?v=162"></script>
+  <script src="js/vendor/pdf.min.js?v=162"></script>
+  <script>
+    if (window.pdfjsLib && window.pdfjsLib.GlobalWorkerOptions) {
+      try {
+        window.pdfjsLib.GlobalWorkerOptions.workerSrc = new URL('js/vendor/pdf.worker.min.js?v=162', window.location.href).href;
+      } catch (e) {
+        window.pdfjsLib.GlobalWorkerOptions.workerSrc = './js/vendor/pdf.worker.min.js?v=162';
+      }
+    }
+  </script>
+  <script src="js/pdf-reader.js?v=162"></script>
+  <script src="js/faturas-data.js?v=162"></script>
+<script src="js/satellite-connectors.js?v=162"></script>
+  <script src="js/sync-engine.js?v=162"></script>
+  <script src="js/market-quotes.js?v=162"></script>
+  <script src="js/app.js?v=162"></script>
 
   <!-- Service Worker para suporte Offline PWA -->
   <script>
@@ -3048,7 +3058,7 @@
           window.location.reload();
         }
       });
-      navigator.serviceWorker.register('sw.js?v=161', { updateViaCache: 'none' }).then(r => r.update()).catch(() => {});
+      navigator.serviceWorker.register('sw.js?v=162', { updateViaCache: 'none' }).then(r => r.update()).catch(() => {});
     }
   </script>
 
