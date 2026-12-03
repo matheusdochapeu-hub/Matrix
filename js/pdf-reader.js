@@ -1,7 +1,8 @@
 /**
- * MATRIX FINANCE - PDF HOLERITE PARSER & MANUAL ENTRY ENGINE
+ * MATRIX FINANCE - PDF HOLERITE PARSER & MANUAL ENTRY ENGINE (v2.0)
  * Processamento client-side de demonstrativos da USP (Marteweb) e MPSP
- * com extração inteligente de rubricas, conferência e lançamento no fluxo de caixa.
+ * com extração geométrica por linhas/colunas (PDF.js), validação matemática
+ * (Vantagens - Descontos = Líquido) e lançamento automático no fluxo de caixa.
  */
 
 const PdfHoleriteReader = (function () {
@@ -9,6 +10,8 @@ const PdfHoleriteReader = (function () {
     'Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho',
     'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro'
   ];
+
+  const MONEY_RE = /(?:\d{1,3}(?:\.\d{3})+|\d+),\d{2}/g;
 
   function normalizeMonthName(raw) {
     if (!raw) return '';
@@ -28,6 +31,159 @@ const PdfHoleriteReader = (function () {
     return parseFloat(String(valStr).replace(/\./g, '').replace(',', '.').trim()) || 0;
   }
 
+  function round2(n) {
+    return Math.round((Number(n) || 0) * 100) / 100;
+  }
+
+  function extractMoneyValues(str) {
+    const matches = String(str || '').match(MONEY_RE) || [];
+    return matches.map(toFloat).filter(v => isFinite(v) && v >= 0);
+  }
+
+  // Agrupa itens de texto do PDF.js em linhas visuais ordenadas por (y desc, x asc)
+  function buildStructuredLines(items) {
+    const raw = (items || [])
+      .filter(it => it && typeof it.str === 'string' && it.str.trim() !== '')
+      .map(it => {
+        const tr = Array.isArray(it.transform) ? it.transform : [1, 0, 0, 1, 0, 0];
+        return {
+          str: it.str.trim(),
+          x: Number(tr[4]) || 0,
+          y: Number(tr[5]) || 0,
+          w: Number(it.width) || (it.str.trim().length * 5)
+        };
+      });
+
+    raw.sort((a, b) => {
+      if (Math.abs(b.y - a.y) > 4) return b.y - a.y;
+      return a.x - b.x;
+    });
+
+    const lines = [];
+    for (const it of raw) {
+      let line = lines.find(l => Math.abs(l.y - it.y) <= 4);
+      if (!line) {
+        line = { y: it.y, items: [] };
+        lines.push(line);
+      }
+      line.items.push(it);
+    }
+
+    lines.forEach(line => {
+      line.items.sort((a, b) => a.x - b.x);
+      line.text = line.items.map(i => i.str).join(' ');
+    });
+
+    return lines;
+  }
+
+  // Procura um valor monetário associado a um rótulo:
+  // 1) Na mesma linha à direita do rótulo (quando não há outros rótulos de coluna antes)
+  // 2) Nas próximas 1 ou 2 linhas abaixo, alinhado pela coluna X (layout tabular Marteweb USP)
+  function findValueNearLabel(lines, labelRegex, opts = {}) {
+    if (!Array.isArray(lines) || lines.length === 0) return 0;
+    const maxColDist = opts.maxColDist || 120;
+
+    for (let li = lines.length - 1; li >= 0; li--) {
+      const line = lines[li];
+      if (!labelRegex.test(line.text)) continue;
+
+      // Localiza TODOS os itens (ou blocos contíguos) que correspondem ao rótulo nesta linha
+      const matchedLabels = [];
+      for (const it of line.items) {
+        if (labelRegex.test(it.str) && !(opts.excludeRegex && opts.excludeRegex.test(it.str))) {
+          matchedLabels.push(it);
+        }
+      }
+      if (matchedLabels.length === 0) {
+        for (let a = 0; a < line.items.length; a++) {
+          let combined = '';
+          for (let b = a; b < Math.min(line.items.length, a + 5); b++) {
+            combined = combined ? `${combined} ${line.items[b].str}` : line.items[b].str;
+            if (labelRegex.test(combined) && !(opts.excludeRegex && opts.excludeRegex.test(combined))) {
+              const first = line.items[a];
+              const last = line.items[b];
+              matchedLabels.push({
+                str: combined,
+                x: first.x,
+                y: first.y,
+                w: Math.max(first.w, (last.x + last.w) - first.x)
+              });
+              break;
+            }
+          }
+        }
+      }
+
+      for (const labelItem of matchedLabels) {
+        const labelCenter = labelItem.x + labelItem.w / 2;
+
+        // 1. Verifica na mesma linha à direita do rótulo (se houver valor direto na mesma linha)
+        const sameLineMoney = line.items
+          .filter(it => it.x > labelItem.x + 2 && new RegExp(`^R?\\$?\\s*(?:\\d{1,3}(?:\\.\\d{3})+|\\d+),\\d{2}$`).test(it.str))
+          .sort((a, b) => a.x - b.x);
+        if (sameLineMoney.length > 0 && !opts.preferBelow) {
+          const cand = sameLineMoney[0];
+          const val = toFloat(cand.str.replace(/[^\d,\.]/g, ''));
+          if (val > 0 && (!opts.maxVal || val <= opts.maxVal)) {
+            return val;
+          }
+        }
+
+        // 2. Verifica na linha seguinte (e até 2 linhas abaixo) alinhado na mesma coluna X
+        for (let delta = 1; delta <= 2; delta++) {
+          const nextLine = lines[li + delta];
+          if (!nextLine) break;
+          const moneyItems = nextLine.items
+            .map(it => {
+              const vals = extractMoneyValues(it.str);
+              if (!vals.length) return null;
+              const center = it.x + it.w / 2;
+              return {
+                val: vals[vals.length - 1],
+                dist: Math.abs(center - labelCenter),
+                xDist: Math.abs(it.x - labelItem.x)
+              };
+            })
+            .filter(Boolean)
+            .sort((a, b) => Math.min(a.dist, a.xDist) - Math.min(b.dist, b.xDist));
+
+          if (moneyItems.length > 0 && Math.min(moneyItems[0].dist, moneyItems[0].xDist) <= maxColDist) {
+            const val = moneyItems[0].val;
+            if (val > 0 && (!opts.maxVal || val <= opts.maxVal)) {
+              return val;
+            }
+          }
+        }
+      }
+    }
+    return 0;
+  }
+
+  // Encontra o trio matemático (Vantagens, Descontos, Líquido) onde Vantagens - Descontos = Líquido
+  function findSummaryTriple(values) {
+    if (!Array.isArray(values) || values.length < 3) return null;
+    // Percorre do fim para o começo (o resumo sempre fica no rodapé do holerite)
+    for (let i = values.length - 3; i >= 0; i--) {
+      const a = values[i];
+      const b = values[i + 1];
+      const c = values[i + 2];
+      if (a > 0 && b >= 0 && c > 0 && a >= c && Math.abs((a - b) - c) <= 0.05) {
+        return { totalVantagens: round2(a), totalDescontos: round2(b), liquido: round2(c) };
+      }
+    }
+    // Também verifica ordem alternativa: Descontos, Vantagens, Líquido
+    for (let i = values.length - 3; i >= 0; i--) {
+      const a = values[i];
+      const b = values[i + 1];
+      const c = values[i + 2];
+      if (b > a && a >= 0 && c > 0 && Math.abs((b - a) - c) <= 0.05) {
+        return { totalVantagens: round2(b), totalDescontos: round2(a), liquido: round2(c) };
+      }
+    }
+    return null;
+  }
+
   // Extrai o valor monetário PT-BR (ex: 6.264,04) mesmo quando há coluna de referência/dias antes
   function extractRubricaValue(text, regex) {
     const m = text.match(regex);
@@ -37,8 +193,9 @@ const PdfHoleriteReader = (function () {
   }
 
   // Regex e extratores para formato USP Marteweb
-  function parseUspText(fullText) {
-    const text = String(fullText || '').replace(/\s+/g, ' ');
+  function parseUspText(fullText, structuredLines = null) {
+    const rawText = String(fullText || '');
+    const text = rawText.replace(/\s+/g, ' ');
     const now = new Date();
     const result = {
       tipo: 'USP',
@@ -52,6 +209,7 @@ const PdfHoleriteReader = (function () {
       sindicato: 0,
       inss: 0,
       irrf: 0,
+      consignado: 0,
       fgts: 0,
       totalVantagens: 0,
       totalDescontos: 0,
@@ -61,7 +219,8 @@ const PdfHoleriteReader = (function () {
 
     // Competência ex: "Demonstrativo de Pagamento de Novembro/2026" ou "Referência: 11/2026"
     const compMatch = text.match(/Demonstrativo\s+de\s+Pagamento\s+(?:de\s+)?([A-Za-zÀ-ÿ]+)\s*\/\s*(\d{4})/i)
-      || text.match(/(?:Compet[êe]ncia|Refer[êe]ncia|M[êe]s\s*\/\s*Ano|Folha)\s*[:\-]?\s*([A-Za-zÀ-ÿ]+)\s*\/\s*(\d{4})/i);
+      || text.match(/(?:Compet[êe]ncia|Refer[êe]ncia|M[êe]s\s*\/\s*Ano|Folha(?:\s+Normal)?)\s*[:\-]?\s*([A-Za-zÀ-ÿ]+)\s*\/\s*(\d{4})/i)
+      || text.match(/\b(Janeiro|Fevereiro|Mar[çc]o|Abril|Maio|Junho|Julho|Agosto|Setembro|Outubro|Novembro|Dezembro)\s*(?:\/|de)\s*(20\d{2})\b/i);
     if (compMatch) {
       result.mesNome = normalizeMonthName(compMatch[1]);
       result.ano = parseInt(compMatch[2], 10);
@@ -78,7 +237,7 @@ const PdfHoleriteReader = (function () {
       }
     }
 
-    // 220 Vencimento (aceita opcionalmente coluna de quantidade/dias antes do valor)
+    // 220 Vencimento (aceita opcionalmente coluna de quantidade/dias/referência antes do valor)
     const vencVal = extractRubricaValue(text, /\b220\s+Vencimento\b(?:\s+\d{1,3}(?:[,\.]\d{1,2})?)?\s+([\d\.]+,\d{2})/i);
     if (vencVal > 0) {
       result.vencimentoBruto = vencVal;
@@ -120,33 +279,112 @@ const PdfHoleriteReader = (function () {
       result.itens.push({ cod: '108', desc: 'Imposto de Renda (IRRF)', tipo: 'Desconto', valor: result.irrf });
     }
 
-    // F.G.T.S. (valor depositado)
-    const fgtsMatch = text.match(/F\.?G\.?T\.?S\.?(?:\s+do\s+M[êe]s|\s+Depositado)?\s*[:\sR\$]*([\d\.]+,\d{2})/i);
-    if (fgtsMatch) {
-      result.fgts = toFloat(fgtsMatch[1]);
+    // Empréstimo Consignado em folha (quando existir)
+    const consigVal = extractRubricaValue(text, /\b\d{2,4}\s+(?:Empr[ée]stimo\s+)?Consignado[^\d]*?(?:\d{1,3}(?:[,\.]\d{1,2})?\s+)?([\d\.]+,\d{2})/i);
+    if (consigVal > 0) {
+      result.consignado = consigVal;
+      result.itens.push({ cod: 'CONS', desc: 'Empréstimo Consignado', tipo: 'Desconto', valor: result.consignado });
     }
 
-    // Total de Vantagens e Total de Descontos
-    const totVantMatch = text.match(/Total\s+de\s+Vantagens\s*[:\sR\$]*([\d\.]+,\d{2})/i);
-    if (totVantMatch) result.totalVantagens = toFloat(totVantMatch[1]);
+    // 1. Extração geométrica por colunas (quando temos as coordenadas do PDF.js)
+    if (Array.isArray(structuredLines) && structuredLines.length > 0) {
+      const colVant = findValueNearLabel(structuredLines, /Total\s+(?:de\s+)?(?:Vantagens|Vencimentos|Proventos)/i);
+      const colDesc = findValueNearLabel(structuredLines, /Total\s+(?:de\s+)?Descontos/i);
+      const colLiq = findValueNearLabel(structuredLines, /(?:Valor\s+|Total\s+|Sal[áa]rio\s+|Vlr\.?\s+)?L[íi]q(?:uido|\.?)(?:\s+a\s+Receber)?/i);
+      const colFgts = findValueNearLabel(structuredLines, /(?:Valor\s+(?:do\s+)?)?F\.?G\.?T\.?S\.?(?:\s+do\s+M[êe]s|\s+Depositado)?\b/i, { maxVal: 2500, excludeRegex: /\bBase\b/i });
 
-    const totDescMatch = text.match(/Total\s+de\s+Descontos\s*[:\sR\$]*([\d\.]+,\d{2})/i);
-    if (totDescMatch) result.totalDescontos = toFloat(totDescMatch[1]);
+      if (colVant > 0) result.totalVantagens = colVant;
+      if (colDesc > 0) result.totalDescontos = colDesc;
+      if (colLiq > 0) result.liquido = colLiq;
+      if (colFgts > 0) result.fgts = colFgts;
+    }
 
-    // Líquido (prefere "Valor Líquido" ou "Líquido a Receber" ou último "Líquido")
-    const liqMatch = text.match(/(?:Valor\s+)?L[íi]quido(?:\s+a\s+Receber)?\s*[:\sR\$]*([\d\.]+,\d{2})/i);
-    if (liqMatch) {
-      result.liquido = toFloat(liqMatch[1]);
-    } else if (result.totalVantagens && result.totalDescontos) {
-      result.liquido = Math.round((result.totalVantagens - result.totalDescontos) * 100) / 100;
+    // 2. Bloco tabular clássico no texto corrido:
+    //    "Total de Vantagens  Total de Descontos  Líquido  7.023,05  1.232,26  5.790,79"
+    const tripleBlockMatch = text.match(/Total\s+(?:de\s+)?(?:Vantagens|Vencimentos|Proventos)[\s\S]{0,80}?Total\s+(?:de\s+)?Descontos[\s\S]{0,80}?L[íi]q(?:uido|\.?)(?:\s+a\s+Receber)?[\s:=\->R\$]*([\d\.]+,\d{2})\s+R?\$?\s*([\d\.]+,\d{2})\s+R?\$?\s*([\d\.]+,\d{2})/i);
+    if (tripleBlockMatch) {
+      const v1 = toFloat(tripleBlockMatch[1]);
+      const v2 = toFloat(tripleBlockMatch[2]);
+      const v3 = toFloat(tripleBlockMatch[3]);
+      if (v1 > 0 && v3 > 0 && Math.abs((v1 - v2) - v3) <= 0.05) {
+        result.totalVantagens = v1;
+        result.totalDescontos = v2;
+        result.liquido = v3;
+      }
+    }
+
+    // 3. Fallback por regex linha a linha (quando rótulo e valor ficam na mesma linha)
+    if (!result.totalVantagens) {
+      const totVantMatch = rawText.match(/Total\s+(?:de\s+)?(?:Vantagens|Vencimentos|Proventos)[ \t:=\->R\$]*([\d\.]+,\d{2})/i);
+      if (totVantMatch) result.totalVantagens = toFloat(totVantMatch[1]);
+    }
+
+    if (!result.totalDescontos) {
+      const totDescMatch = rawText.match(/Total\s+(?:de\s+)?Descontos[ \t:=\->R\$]*([\d\.]+,\d{2})/i);
+      if (totDescMatch) result.totalDescontos = toFloat(totDescMatch[1]);
+    }
+
+    if (!result.fgts) {
+      const fgtsMatch = rawText.match(/(?:Valor\s+(?:do\s+)?)?F\.?G\.?T\.?S\.?(?:\s+do\s+M[êe]s|\s+Depositado)?[ \t:=\->R\$]*([\d\.]+,\d{2})/i);
+      if (fgtsMatch) {
+        const fgtsCand = toFloat(fgtsMatch[1]);
+        // Evita capturar Base de Cálculo FGTS (ex: 6.264,04) se houver outro valor de FGTS (~8%)
+        if (fgtsCand > 0 && (!result.vencimentoBruto || fgtsCand < result.vencimentoBruto * 0.35)) {
+          result.fgts = fgtsCand;
+        }
+      }
+    }
+
+    if (!result.liquido) {
+      const liqSameLine = rawText.match(/(?:Valor\s+|Total\s+|Sal[áa]rio\s+|Vlr\.?\s+)?L[íi]q(?:uido|\.?)(?:\s+a\s+Receber)?[ \t:=\->R\$]*([\d\.]+,\d{2})/i);
+      if (liqSameLine) {
+        const cand = toFloat(liqSameLine[1]);
+        // Só aceita se não for idêntico ao Total de Vantagens quando há descontos
+        if (cand > 0 && !(result.totalVantagens > 0 && result.totalDescontos > 0 && Math.abs(cand - result.totalVantagens) < 0.05)) {
+          result.liquido = cand;
+        }
+      }
+    }
+
+    // 4. Validação matemática no rodapé: procura 3 valores consecutivos (Vantagens - Descontos = Líquido)
+    if (!result.liquido || (result.totalVantagens > 0 && result.totalDescontos > 0 && Math.abs((result.totalVantagens - result.totalDescontos) - result.liquido) > 0.05)) {
+      const footerSlice = rawText.slice(Math.floor(rawText.length * 0.4));
+      const triple = findSummaryTriple(extractMoneyValues(footerSlice));
+      if (triple) {
+        result.totalVantagens = triple.totalVantagens;
+        result.totalDescontos = triple.totalDescontos;
+        result.liquido = triple.liquido;
+      }
+    }
+
+    // 5. Fallback aritmético garantido:
+    //    (a) Total de Vantagens - Total de Descontos
+    //    (b) Soma das rubricas extraídas (Vencimento + Auxílio-Saúde - Descontos)
+    if (!result.liquido && result.totalVantagens > 0 && result.totalDescontos >= 0) {
+      result.liquido = round2(Math.max(0, result.totalVantagens - result.totalDescontos));
+    }
+    if (!result.liquido && result.vencimentoBruto > 0) {
+      const somaVant = result.vencimentoBruto + result.auxilioSaude;
+      const somaDesc = result.inss + result.irrf + result.sindicato + result.descontoVr + result.consignado;
+      if (somaVant > 0) {
+        result.totalVantagens = result.totalVantagens || round2(somaVant);
+        result.totalDescontos = result.totalDescontos || round2(somaDesc);
+        result.liquido = round2(Math.max(0, somaVant - somaDesc));
+      }
+    }
+
+    // Guarda final: nunca devolver Líquido igual ao Bruto/Vantagens se há descontos conhecidos
+    if (result.totalVantagens > 0 && result.totalDescontos > 0 && Math.abs(result.liquido - result.totalVantagens) < 0.05) {
+      result.liquido = round2(Math.max(0, result.totalVantagens - result.totalDescontos));
     }
 
     return result;
   }
 
   // Regex para formato MPSP
-  function parseMpspText(fullText) {
-    const text = String(fullText || '').replace(/\s+/g, ' ');
+  function parseMpspText(fullText, structuredLines = null) {
+    const rawText = String(fullText || '');
+    const text = rawText.replace(/\s+/g, ' ');
     const now = new Date();
     const result = {
       tipo: 'MPSP',
@@ -169,14 +407,30 @@ const PdfHoleriteReader = (function () {
       result.competencia = `${result.ano}-${result.mesNome}`;
     }
 
-    const liqMatch = text.match(/L[íi]quido\s+a\s+Receber\s*[:\sR\$]*([\d\.]+,\d{2})/i);
-    if (liqMatch) result.liquido = toFloat(liqMatch[1]);
+    if (Array.isArray(structuredLines) && structuredLines.length > 0) {
+      const colLiq = findValueNearLabel(structuredLines, /L[íi]quido\s+a\s+Receber/i);
+      const colVant = findValueNearLabel(structuredLines, /Total\s+Vencimentos/i);
+      const colDesc = findValueNearLabel(structuredLines, /Total\s+Descontos/i);
+      if (colLiq > 0) result.liquido = colLiq;
+      if (colVant > 0) result.totalVantagens = colVant;
+      if (colDesc > 0) result.totalDescontos = colDesc;
+    }
 
-    const totVantMatch = text.match(/Total\s+Vencimentos\s*[:\sR\$]*([\d\.]+,\d{2})/i);
-    if (totVantMatch) result.totalVantagens = toFloat(totVantMatch[1]);
-
-    const totDescMatch = text.match(/Total\s+Descontos\s*[:\sR\$]*([\d\.]+,\d{2})/i);
-    if (totDescMatch) result.totalDescontos = toFloat(totDescMatch[1]);
+    if (!result.liquido) {
+      const liqMatch = rawText.match(/L[íi]quido\s+a\s+Receber[ \t:=\->R\$]*([\d\.]+,\d{2})/i);
+      if (liqMatch) result.liquido = toFloat(liqMatch[1]);
+    }
+    if (!result.totalVantagens) {
+      const totVantMatch = rawText.match(/Total\s+Vencimentos[ \t:=\->R\$]*([\d\.]+,\d{2})/i);
+      if (totVantMatch) result.totalVantagens = toFloat(totVantMatch[1]);
+    }
+    if (!result.totalDescontos) {
+      const totDescMatch = rawText.match(/Total\s+Descontos[ \t:=\->R\$]*([\d\.]+,\d{2})/i);
+      if (totDescMatch) result.totalDescontos = toFloat(totDescMatch[1]);
+    }
+    if (!result.liquido && result.totalVantagens > 0 && result.totalDescontos >= 0) {
+      result.liquido = round2(Math.max(0, result.totalVantagens - result.totalDescontos));
+    }
 
     return result;
   }
@@ -198,8 +452,8 @@ const PdfHoleriteReader = (function () {
     }
   }
 
-  // Leitura usando PDF.js local (offline-first, com fallback sem worker caso o ambiente bloqueie Worker)
-  async function extractTextFromPdfData(arrayBuffer) {
+  // Extrai texto ordenado por linhas visuais + linhas estruturadas com coordenadas (x, y)
+  async function extractStructuredFromPdfData(arrayBuffer) {
     const lib = getPdfJsLib();
     if (!lib) {
       throw new Error('Biblioteca PDF.js não carregada. Atualize a página (Ctrl+F5) ou lance os valores manualmente abaixo.');
@@ -211,37 +465,49 @@ const PdfHoleriteReader = (function () {
     try {
       pdf = await lib.getDocument({ data: arrayBuffer.slice(0) }).promise;
     } catch (workerErr) {
-      // Fallback sem Web Worker caso a política do navegador/webview bloqueie o worker local
       pdf = await lib.getDocument({ data: arrayBuffer.slice(0), disableWorker: true }).promise;
     }
 
+    let allLines = [];
     let fullText = '';
     for (let pageNum = 1; pageNum <= pdf.numPages; pageNum++) {
       const page = await pdf.getPage(pageNum);
       const content = await page.getTextContent();
-      const strings = content.items.map(item => item.str);
-      fullText += strings.join(' ') + '\n';
+      const pageLines = buildStructuredLines(content.items || []);
+      if (pageLines.length > 0) {
+        allLines = allLines.concat(pageLines);
+        fullText += pageLines.map(l => l.text).join('\n') + '\n';
+      } else {
+        const strings = (content.items || []).map(item => item.str);
+        fullText += strings.join(' ') + '\n';
+      }
     }
-    return fullText;
+    return { text: fullText, lines: allLines };
+  }
+
+  async function extractTextFromPdfData(arrayBuffer) {
+    const { text } = await extractStructuredFromPdfData(arrayBuffer);
+    return text;
   }
 
   async function processPdfFile(file) {
     const arrayBuffer = await file.arrayBuffer();
-    const text = await extractTextFromPdfData(arrayBuffer);
+    const { text, lines } = await extractStructuredFromPdfData(arrayBuffer);
 
     if (/UNIVERSIDADE\s+DE\s+S[ÃA]O\s+PAULO|Marteweb|\bUSP\b/i.test(text)) {
-      return parseUspText(text);
+      return parseUspText(text, lines);
     } else if (/MINIST[ÉE]RIO\s+P[ÚU]BLICO|\bMPSP\b/i.test(text)) {
-      return parseMpspText(text);
+      return parseMpspText(text, lines);
     } else {
-      // Tenta parsing genérico USP
-      return parseUspText(text);
+      return parseUspText(text, lines);
     }
   }
 
   return {
     parseUspText,
     parseMpspText,
+    buildStructuredLines,
+    extractStructuredFromPdfData,
     extractTextFromPdfData,
     processPdfFile
   };

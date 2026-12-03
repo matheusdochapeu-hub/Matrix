@@ -16,7 +16,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
   
-  <link rel="stylesheet" href="css/matrix.css?v=162">
+  <link rel="stylesheet" href="css/matrix.css?v=163">
 <link rel="stylesheet" href="nexo-theme.css">
 </head>
 <body>
@@ -992,45 +992,51 @@
               <div>
                 <label style="font-size:11px;color:var(--text-muted);">Mês:</label>
                 <select id="hlMes" class="matrix-select">
-                  <option value="Novembro" selected>Novembro</option>
-                  <option value="Dezembro">Dezembro</option>
-                  <option value="Outubro">Outubro</option>
-                  <option value="Setembro">Setembro</option>
-                  <option value="Agosto">Agosto</option>
+                  <option value="Janeiro">Janeiro</option>
+                  <option value="Fevereiro">Fevereiro</option>
+                  <option value="Março">Março</option>
+                  <option value="Abril">Abril</option>
+                  <option value="Maio">Maio</option>
+                  <option value="Junho">Junho</option>
                   <option value="Julho">Julho</option>
+                  <option value="Agosto">Agosto</option>
+                  <option value="Setembro">Setembro</option>
+                  <option value="Outubro">Outubro</option>
+                  <option value="Novembro">Novembro</option>
+                  <option value="Dezembro" selected>Dezembro</option>
                 </select>
               </div>
             </div>
 
             <div style="margin-bottom:10px;">
               <label style="font-size:11px;color:var(--text-muted);">Vencimento Bruto (R$):</label>
-              <input type="number" step="0.01" id="hlVencimento" class="matrix-input" value="6264.04">
+              <input type="number" step="0.01" id="hlVencimento" class="matrix-input" value="6264.04" oninput="MatrixApp.recalcularHoleriteManualLiquido()">
             </div>
 
             <div style="margin-bottom:10px;">
               <label style="font-size:11px;color:var(--text-muted);">Auxílio-Saúde USP (R$):</label>
-              <input type="number" step="0.01" id="hlAuxSaude" class="matrix-input" value="759.01">
+              <input type="number" step="0.01" id="hlAuxSaude" class="matrix-input" value="759.01" oninput="MatrixApp.recalcularHoleriteManualLiquido()">
             </div>
 
             <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:10px;">
               <div>
                 <label style="font-size:11px;color:var(--text-muted);">Desconto INSS (R$):</label>
-                <input type="number" step="0.01" id="hlInss" class="matrix-input" value="678.46">
+                <input type="number" step="0.01" id="hlInss" class="matrix-input" value="678.46" oninput="MatrixApp.recalcularHoleriteManualLiquido()">
               </div>
               <div>
                 <label style="font-size:11px;color:var(--text-muted);">Desconto IRRF (R$):</label>
-                <input type="number" step="0.01" id="hlIr" class="matrix-input" value="482.71">
+                <input type="number" step="0.01" id="hlIr" class="matrix-input" value="482.71" oninput="MatrixApp.recalcularHoleriteManualLiquido()">
               </div>
             </div>
 
             <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:10px;">
               <div>
                 <label style="font-size:11px;color:var(--text-muted);">Sindicato (R$):</label>
-                <input type="number" step="0.01" id="hlSindicato" class="matrix-input" value="62.64">
+                <input type="number" step="0.01" id="hlSindicato" class="matrix-input" value="62.64" oninput="MatrixApp.recalcularHoleriteManualLiquido()">
               </div>
               <div>
                 <label style="font-size:11px;color:var(--text-muted);">Desconto VR (R$):</label>
-                <input type="number" step="0.01" id="hlDescontoVr" class="matrix-input" value="11.05">
+                <input type="number" step="0.01" id="hlDescontoVr" class="matrix-input" value="11.05" oninput="MatrixApp.recalcularHoleriteManualLiquido()">
               </div>
             </div>
 
@@ -3025,28 +3031,28 @@
   </div>
 
   <!-- SCRIPTS -->
-  <script src="js/seed-data.js?v=162"></script>
-  <script src="js/matrix-rain.js?v=162"></script>
-  <script src="js/db.js?v=162"></script>
-  <script src="js/calendar-engine.js?v=162"></script>
-  <script src="js/amortization-engine.js?v=162"></script>
-  <script src="js/scenario-simulator.js?v=162"></script>
-  <script src="js/vendor/pdf.min.js?v=162"></script>
+  <script src="js/seed-data.js?v=163"></script>
+  <script src="js/matrix-rain.js?v=163"></script>
+  <script src="js/db.js?v=163"></script>
+  <script src="js/calendar-engine.js?v=163"></script>
+  <script src="js/amortization-engine.js?v=163"></script>
+  <script src="js/scenario-simulator.js?v=163"></script>
+  <script src="js/vendor/pdf.min.js?v=163"></script>
   <script>
     if (window.pdfjsLib && window.pdfjsLib.GlobalWorkerOptions) {
       try {
-        window.pdfjsLib.GlobalWorkerOptions.workerSrc = new URL('js/vendor/pdf.worker.min.js?v=162', window.location.href).href;
+        window.pdfjsLib.GlobalWorkerOptions.workerSrc = new URL('js/vendor/pdf.worker.min.js?v=163', window.location.href).href;
       } catch (e) {
-        window.pdfjsLib.GlobalWorkerOptions.workerSrc = './js/vendor/pdf.worker.min.js?v=162';
+        window.pdfjsLib.GlobalWorkerOptions.workerSrc = './js/vendor/pdf.worker.min.js?v=163';
       }
     }
   </script>
-  <script src="js/pdf-reader.js?v=162"></script>
-  <script src="js/faturas-data.js?v=162"></script>
-<script src="js/satellite-connectors.js?v=162"></script>
-  <script src="js/sync-engine.js?v=162"></script>
-  <script src="js/market-quotes.js?v=162"></script>
-  <script src="js/app.js?v=162"></script>
+  <script src="js/pdf-reader.js?v=163"></script>
+  <script src="js/faturas-data.js?v=163"></script>
+<script src="js/satellite-connectors.js?v=163"></script>
+  <script src="js/sync-engine.js?v=163"></script>
+  <script src="js/market-quotes.js?v=163"></script>
+  <script src="js/app.js?v=163"></script>
 
   <!-- Service Worker para suporte Offline PWA -->
   <script>
@@ -3058,7 +3064,7 @@
           window.location.reload();
         }
       });
-      navigator.serviceWorker.register('sw.js?v=162', { updateViaCache: 'none' }).then(r => r.update()).catch(() => {});
+      navigator.serviceWorker.register('sw.js?v=163', { updateViaCache: 'none' }).then(r => r.update()).catch(() => {});
     }
   </script>
 

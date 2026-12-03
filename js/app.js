@@ -924,14 +924,47 @@ const MatrixApp = (function () {
     };
   }
 
+  // Busca o holerite oficial lançado para o mês/ano (normalizando ano string/number e formato YYYY-MM).
+  function getHoleriteMes(ano, mes, state = null) {
+    const s = state || MatrixDB.getState();
+    const mIdx = MONTH_NAMES.indexOf(mes);
+    const monthNum = mIdx >= 0 ? String(mIdx + 1).padStart(2, '0') : '';
+    const periodoKey = monthNum ? `${ano}-${monthNum}` : '';
+    return (s.holerites || []).find(h =>
+      h && (
+        (String(h.ano) === String(ano) && h.mesNome === mes) ||
+        (periodoKey && h.periodo === periodoKey) ||
+        h.periodo === `${ano}-${mes}`
+      )
+    ) || null;
+  }
+
+  // Sincroniza o item "Salário Líquido USP" em monthData.receitas com o holerite lançado para o mês.
+  // Fonte única de verdade entre a aba Holerites, Receitas & Ganhos, KPIs e Sobra pra Mim.
+  function syncReceitaSalarioComHolerite(ano, mes, monthData, state = null) {
+    const hol = getHoleriteMes(ano, mes, state);
+    if (!hol || !(parseFloat(hol.liquido) > 0)) return null;
+    const holLiq = parseFloat(hol.liquido);
+    if (monthData && Array.isArray(monthData.receitas)) {
+      const salItem = monthData.receitas.find(r => isReceitaSalarioMatheus(r));
+      if (salItem) {
+        if (Math.abs((parseFloat(salItem.valor) || 0) - holLiq) > 0.005) {
+          salItem.valor = holLiq;
+        }
+        salItem.holeriteVinculado = true;
+      }
+    }
+    return hol;
+  }
+
   // Salário líquido do Matheus no mês: holerite > receita "salário" do mês > valor padrão.
   // Fonte única para KPIs, cards mensais, modal de saldos e auditoria da sobra pessoal.
   function getSalarioLiquidoMes(ano, mes) {
     const state = MatrixDB.getState();
     const monthData = MatrixDB.getMonth(ano, mes);
-    const hol = (state.holerites || []).find(h => (h.ano === ano && h.mesNome === mes) || h.periodo === `${ano}-${mes}`);
-    if (hol && hol.liquido) return hol.liquido;
-    const recSal = (monthData.receitas || []).find(r => (r.nome || '').toLowerCase().includes('salário') || (r.id && r.id.startsWith('rec_sal')));
+    const hol = getHoleriteMes(ano, mes, state);
+    if (hol && parseFloat(hol.liquido) > 0) return parseFloat(hol.liquido);
+    const recSal = (monthData.receitas || []).find(r => isReceitaSalarioMatheus(r));
     if (recSal) return parseFloat(recSal.valor) || 5788.19;
     return 5788.19;
   }
@@ -1137,6 +1170,7 @@ const MatrixApp = (function () {
   // Usada pelo card do painel executivo e pela auditoria (drilldown), garantindo números idênticos.
   function calcSobraMatheus(ano, mes) {
     const monthData = MatrixDB.getMonth(ano, mes);
+    syncReceitaSalarioComHolerite(ano, mes, monthData);
     const num = (v) => parseFloat(v) || 0;
     const receitas = monthData.receitas || [];
 
@@ -2965,6 +2999,7 @@ const MatrixApp = (function () {
       `;
     } else if (tipo === 'ganhos') {
       titleEl.innerHTML = `📥 Detalhamento de Ganhos (${periodLabel})`;
+      syncReceitaSalarioComHolerite(currentYear, currentMonth, monthData);
       const todasReceitas = (monthData.receitas && monthData.receitas.length > 0)
         ? JSON.parse(JSON.stringify(monthData.receitas))
         : [];
@@ -4867,6 +4902,7 @@ ${avisoPendente}
 
     // Render Receitas / Ganhos Table Body & Termômetro
     const benAtual = getBeneficiosCreditoMes(currentYear, currentMonth);
+    const holeriteMesAtual = syncReceitaSalarioComHolerite(currentYear, currentMonth, monthData);
     (monthData.receitas || []).forEach(r => {
       if (isItemVR(r) && !r.manual) {
         r.valor = benAtual.vr;
@@ -4899,11 +4935,13 @@ ${avisoPendente}
       } else {
         receitasTbody.innerHTML = receitasList.map((r, i) => {
           const naoPecunia = isBeneficioNaoPecunia(r);
+          const vinculadoHolerite = !!(holeriteMesAtual && isReceitaSalarioMatheus(r));
           return `
           <tr class="${r.pago ? 'paid' : ''}" style="${naoPecunia ? 'background:rgba(251,191,36,0.035);' : ''}">
             <td class="desc-col" style="cursor:pointer;" onclick="MatrixApp.editItemByIndex('${currentYear}', '${currentMonth}', 'receita', ${i})" title="Toque para editar esta receita">
               <div style="display:flex;align-items:center;gap:4px;flex-wrap:wrap;">
                 <strong>${r.nome}</strong>
+                ${vinculadoHolerite ? `<span class="cat-pill" style="background:rgba(0,255,102,0.12);color:var(--matrix-green);border:1px solid rgba(0,255,102,0.38);font-size:8.5px;" title="Valor sincronizado automaticamente com o holerite lançado em ${currentMonth}/${currentYear}">📄 HOLERITE</span>` : ''}
                 ${naoPecunia ? `<span class="cat-pill" style="background:rgba(251,191,36,0.15);color:var(--amber);border:1px solid rgba(251,191,36,0.4);font-size:8.5px;" title="Benefício de Alimentação: não é dinheiro em pecúnia para pagar contas bancárias">🛒 NÃO-PECÚNIA</span>` : ''}
               </div>
               <div class="item-meta-row">
@@ -9369,6 +9407,13 @@ function onModalCategoriaChange(catVal) {
             st.satellites.maracaju.manualOverride = true;
             MatrixDB.saveState(st, 'manual_va_override', { skipCloudSync: true });
           }
+        } else if (isReceitaSalarioMatheus(payload) && valor > 0) {
+          const st = MatrixDB.getState();
+          const hol = getHoleriteMes(currentYear, currentMonth, st);
+          if (hol && Math.abs((parseFloat(hol.liquido) || 0) - valor) > 0.005) {
+            hol.liquido = valor;
+            MatrixDB.saveState(st, 'sync_salario_holerite');
+          }
         }
       }
     }
@@ -10437,8 +10482,13 @@ function onModalCategoriaChange(catVal) {
     if (h.sindicato >= 0 && (h.sindicato > 0 || h.itens?.length)) setVal('hlSindicato', h.sindicato);
     if (h.inss >= 0 && (h.inss > 0 || h.itens?.length)) setVal('hlInss', h.inss);
     if (h.irrf >= 0 && (h.irrf > 0 || h.itens?.length)) setVal('hlIr', h.irrf);
+    if (h.consignado >= 0 && (h.consignado > 0 || h.itens?.length)) setVal('hlConsignado', h.consignado);
     if (h.fgts > 0) setVal('hlFgts', h.fgts);
-    if (h.liquido > 0) setVal('hlLiquido', h.liquido);
+    if (h.liquido > 0) {
+      setVal('hlLiquido', Number(h.liquido).toFixed(2));
+    } else if (h.vencimentoBruto > 0 || h.itens?.length) {
+      recalcularHoleriteManualLiquido();
+    }
     if (h.ano) {
       const anoSel = document.getElementById('hlAno');
       if (anoSel) {
@@ -10465,6 +10515,7 @@ function onModalCategoriaChange(catVal) {
     const irrf = parseFloat(document.getElementById('hlIr').value) || 0;
     const sindicato = parseFloat(document.getElementById('hlSindicato').value) || 0;
     const descontoVr = parseFloat(document.getElementById('hlDescontoVr').value) || 0;
+    const consignado = parseFloat(document.getElementById('hlConsignado')?.value) || 0;
     const fgts = parseFloat(document.getElementById('hlFgts').value) || 501.12;
 
     const orgao = 'Universidade de São Paulo (USP)';
@@ -10477,26 +10528,32 @@ function onModalCategoriaChange(catVal) {
     const state = MatrixDB.getState();
     if (!state.holerites) state.holerites = [];
 
-    const existingIdx = state.holerites.findIndex(h => h.periodo === periodoKey || h.periodo === `${ano}-${mes}`);
+    const existingIdx = state.holerites.findIndex(h =>
+      (String(h.ano) === String(ano) && h.mesNome === mes) ||
+      h.periodo === periodoKey ||
+      h.periodo === `${ano}-${mes}`
+    );
     const holeriteObj = {
       periodo: periodoKey,
-      ano: ano,
+      ano: String(ano),
       mesNome: mes,
       orgao: orgao,
       cargo: cargo,
       banco: banco,
       vencimentos: vencimentoBruto,
-      descontos: inss + irrf + sindicato + descontoVr,
+      descontos: Math.round((inss + irrf + sindicato + descontoVr + consignado) * 100) / 100,
       liquido: liquido,
       fgts: fgts,
       auxilioSaude: auxSaude,
+      consignado: consignado,
       itens: [
         { desc: 'Vencimento Básico', tipo: 'Vencimento', valor: vencimentoBruto },
         ...(auxSaude > 0 ? [{ desc: 'Auxílio-Saúde USP', tipo: 'Vencimento', valor: auxSaude }] : []),
         ...(inss > 0 ? [{ desc: 'INSS', tipo: 'Desconto', valor: inss }] : []),
         ...(irrf > 0 ? [{ desc: 'Imposto de Renda (IRRF)', tipo: 'Desconto', valor: irrf }] : []),
         ...(sindicato > 0 ? [{ desc: 'Sindicato Trabalhadores USP', tipo: 'Desconto', valor: sindicato }] : []),
-        ...(descontoVr > 0 ? [{ desc: 'Desconto Vale Refeição', tipo: 'Desconto', valor: descontoVr }] : [])
+        ...(descontoVr > 0 ? [{ desc: 'Desconto Vale Refeição', tipo: 'Desconto', valor: descontoVr }] : []),
+        ...(consignado > 0 ? [{ desc: 'Empréstimo Consignado USP', tipo: 'Desconto', valor: consignado }] : [])
       ]
     };
 
@@ -10506,19 +10563,18 @@ function onModalCategoriaChange(catVal) {
       state.holerites.push(holeriteObj);
     }
 
-    // 1. INJEÇÃO DIRETA NO MÊS CORRESPONDENTE DO FLUXO DE CAIXA:
+    // 1. INJEÇÃO E VÍNCULO DIRETO NO MÊS CORRESPONDENTE DO FLUXO DE CAIXA:
     const month = MatrixDB.getMonth(ano, mes);
     if (!month.receitas) month.receitas = [];
     if (!month.totais) month.totais = {};
 
     const isMpsp = orgao.toUpperCase().includes('MPSP');
-    let salItem = month.receitas.find(r => r && r.id && String(r.id).startsWith('rec_sal'))
-      || month.receitas.find(r => r && r.nome && r.nome.toLowerCase().includes('salário') && !/13[ºo°]?|d[ée]cimo/i.test(r.nome));
+    let salItem = month.receitas.find(r => isReceitaSalarioMatheus(r));
     const salNome = isMpsp ? 'Salário Líquido MPSP (Bradesco)' : 'Salário Líquido USP (Banco do Brasil)';
     if (salItem) {
       salItem.valor = liquido;
-      salItem.pago = true;
       salItem.nome = salNome;
+      salItem.holeriteVinculado = true;
     } else {
       month.receitas.unshift({
         id: `rec_sal_${mes}_${ano}`,
@@ -10527,7 +10583,8 @@ function onModalCategoriaChange(catVal) {
         categoria: 'Salário / Proventos',
         conta: isMpsp ? 'bradesco' : 'bb',
         renda: 'salario_usp',
-        pago: true
+        holeriteVinculado: true,
+        pago: false
       });
     }
 
