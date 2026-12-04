@@ -957,25 +957,42 @@ const MatrixApp = (function () {
     return 0;
   }
 
+  function isSeedBenefitId(id) {
+    return /^rec_(va|vr)_/i.test(String(id || ''));
+  }
+
+  function renderDataPrevistaBadge(dataPrevista, pago = false, isReceita = false) {
+    if (!dataPrevista) return '';
+    const clean = String(dataPrevista).trim();
+    if (!clean) return '';
+    const fmt = formatDataBR(clean);
+    if (!fmt) return '';
+    const cor = pago ? 'var(--matrix-green)' : (isReceita ? 'var(--cyan)' : 'var(--amber)');
+    const borda = pago ? 'rgba(0,255,102,0.35)' : (isReceita ? 'rgba(6,182,212,0.4)' : 'rgba(245,158,11,0.4)');
+    const bg = pago ? 'rgba(0,255,102,0.08)' : (isReceita ? 'rgba(6,182,212,0.08)' : 'rgba(245,158,11,0.08)');
+    const prefix = isReceita ? 'Entrada:' : 'Data:';
+    return `<span class="cat-pill" style="color:${cor};border-color:${borda};background:${bg};font-size:9px;" title="${prefix} ${fmt}">📅 ${fmt}</span>`;
+  }
+
   // Benefícios Alimentação (VA & VR) - Créditos Contratuais do Mês:
   // Regra Estrita do Usuário:
-  // 1. VA é FIXO em R$ 2.050,00 (benefício mensal USP).
-  // 2. VR vem do calendário oficial do próprio app Matrix (CalendarEngine), calculando dias úteis civis do mês * R$ 65,00.
+  // 1. VA base é FIXO em R$ 2.050,00 (benefício mensal USP), somando eventuais parcelas extras manuais lançadas no mês.
+  // 2. VR base vem do calendário oficial do próprio app Matrix (CalendarEngine), somando eventuais parcelas extras manuais lançadas no mês.
   // 3. O saldo restante para compras/refeições continua vindo do app Casa Maracaju e não é afetado por essa alteração.
   function getBeneficiosCreditoMes(ano, mes) {
     const sAno = String(ano || currentYear || '2026');
     const sMes = String(mes || currentMonth || 'Novembro');
     const monthData = MatrixDB.getMonth(sAno, sMes) || {};
 
-    // 1. VA Fixo em 2050.00
-    let va = 2050.00;
+    // 1. VA Base (R$ 2.050,00 ou override manual no mês)
+    let vaBase = 2050.00;
     if (monthData.vaManual != null && monthData.vaManual !== '') {
       const vMan = parseFloat(monthData.vaManual);
-      if (!isNaN(vMan) && vMan > 0) va = vMan;
+      if (!isNaN(vMan) && vMan > 0) vaBase = vMan;
     }
 
-    // 2. VR vindo do calendário do próprio app Matrix
-    let vr = 1105.00;
+    // 2. VR Base vindo do calendário do próprio app Matrix
+    let vrBase = 1105.00;
     try {
       const mIdx = MONTH_NAMES.indexOf(sMes) + 1;
       const anoNum = parseInt(sAno, 10);
@@ -983,7 +1000,7 @@ const MatrixApp = (function () {
         const state = MatrixDB.getState();
         const commute = CalendarEngine.calculateCommuteAndVR(anoNum, mIdx, state.calendarioCustom);
         if (commute && typeof commute.totalVR === 'number' && commute.totalVR > 0) {
-          vr = commute.totalVR;
+          vrBase = commute.totalVR;
         }
       }
     } catch (e) {
@@ -991,16 +1008,35 @@ const MatrixApp = (function () {
     }
     if (monthData.totais && monthData.totais['VR'] != null) {
       const vTot = parseFloat(monthData.totais['VR']);
-      if (!isNaN(vTot) && vTot > 0) vr = vTot;
+      if (!isNaN(vTot) && vTot > 0) vrBase = vTot;
     }
     if (monthData.vrManual != null && monthData.vrManual !== '') {
       const vMan = parseFloat(monthData.vrManual);
-      if (!isNaN(vMan) && vMan > 0) vr = vMan;
+      if (!isNaN(vMan) && vMan > 0) vrBase = vMan;
     }
+
+    // 3. v166: soma parcelas extras manuais de VA/VR cadastradas em Receitas & Ganhos (ex.: VA Extra em Dezembro)
+    const receitas = Array.isArray(monthData.receitas) ? monthData.receitas : [];
+    const vaExtras = receitas
+      .filter(r => r && isItemVA(r) && !isSeedBenefitId(r.id))
+      .reduce((acc, r) => acc + (parseFloat(r.valor) || 0), 0);
+    const vrExtras = receitas
+      .filter(r => r && isItemVR(r) && !isSeedBenefitId(r.id))
+      .reduce((acc, r) => acc + (parseFloat(r.valor) || 0), 0);
+
+    const seedVaItem = receitas.find(r => r && isItemVA(r) && isSeedBenefitId(r.id));
+    const seedVrItem = receitas.find(r => r && isItemVR(r) && isSeedBenefitId(r.id));
+    const vaPrincipal = seedVaItem ? (seedVaItem.manual ? (parseFloat(seedVaItem.valor) || 0) : vaBase) : (vaExtras > 0 ? 0 : vaBase);
+    const vrPrincipal = seedVrItem ? (seedVrItem.manual ? (parseFloat(seedVrItem.valor) || 0) : vrBase) : (vrExtras > 0 ? 0 : vrBase);
+
+    const va = Math.round((vaPrincipal + vaExtras) * 100) / 100;
+    const vr = Math.round((vrPrincipal + vrExtras) * 100) / 100;
 
     return {
       va,
       vr,
+      vaBase,
+      vrBase,
       total: Math.round((va + vr) * 100) / 100
     };
   }
@@ -2430,11 +2466,11 @@ const MatrixApp = (function () {
 
     if (monthData.receitas && monthData.receitas.length > 0) {
       monthData.receitas.forEach(it => {
-        if (isBeneficioNaoPecunia(it)) {
+        if (isBeneficioNaoPecunia(it) && !it.manual && isSeedBenefitId(it.id)) {
           if (isItemVR(it)) {
-            it.valor = vr;
+            it.valor = ben.vrBase != null ? ben.vrBase : vr;
           } else if (isItemVA(it)) {
-            it.valor = va;
+            it.valor = ben.vaBase != null ? ben.vaBase : va;
           }
         }
       });
@@ -4650,8 +4686,8 @@ ${avisoPendente}
     (monthData.receitas || []).forEach(r => {
       const n = (r.nome || '').toLowerCase();
       const val = parseFloat(r.valor) || 0;
-      if (isItemVR(r)) vrTotal = val;
-      else if (isItemVA(r)) vaTotal = val;
+      if (isItemVR(r)) vrTotal += val;
+      else if (isItemVA(r)) vaTotal += val;
     });
 
     // Renderizar Bloco de Origens com discriminação Como / Por que / Onde / Quando
@@ -4934,6 +4970,7 @@ ${avisoPendente}
               <div class="item-meta-row">
                 ${renderOrigemBadge(f.conta, f.renda, f.nome)}
                 ${(f.categoria || isScarletTransf) ? `<span class="cat-pill" ${isScarletTransf ? 'title="Transferência para pagar fatura Nubank da Scarlet"' : ''}>${isScarletTransf ? '💳 Cartão Nubank' : f.categoria}</span>` : ''}
+                ${renderDataPrevistaBadge(f.dataPrevista, f.pago, false)}
                 ${isFatura ? `<span class="lock-pill" style="font-size:9px;padding:1px 5px;">🔒 Faturas Live</span>` : ''}
                 ${isCarona && cycleInfo ? `<span class="lock-pill" style="font-size:9.5px;padding:2px 6px;color:var(--matrix-green);border-color:rgba(0,255,102,0.35);background:rgba(0,255,102,0.07);" title="Previsão USP: ${cycleInfo.cycleWorkingDaysCount} dias x R$ 60 no ciclo (${cycleInfo.cycleRangeLabel})">🚗 Previsão USP: ${formatBRL(caronaSummary.provision)} (${cycleInfo.cycleWorkingDaysCount}d)</span>` : ''}
                 ${isCarona && caronaSummary.consumed > 0 ? `<span class="lock-pill" style="font-size:9.5px;padding:2px 6px;color:var(--cyan);border-color:rgba(6,182,212,0.35);background:rgba(6,182,212,0.08);" title="Total já registrado em Gastos Diários neste mês: ${formatBRL(caronaSummary.consumed)} em ${caronaSummary.dailyCount} viagem(ns)">⚡ Consumido: ${formatBRL(caronaSummary.consumed)} (${caronaSummary.dailyCount}x)</span>` : ''}
@@ -5016,6 +5053,7 @@ ${avisoPendente}
               <div class="item-meta-row">
                 ${renderOrigemBadge(o.conta, o.renda, o.nome)}
                 ${(o.categoria || isScarletTransf) ? `<span class="cat-pill" ${isScarletTransf ? 'title="Transferência para pagar fatura Nubank da Scarlet"' : ''}>${isScarletTransf ? '💳 Cartão Nubank' : o.categoria}</span>` : ''}
+                ${renderDataPrevistaBadge(o.dataPrevista, o.pago, false)}
                 ${isFatura ? `<span class="lock-pill" style="font-size:9px;padding:1px 5px;">🔒 Faturas Live</span>` : ''}
               </div>
             </td>
@@ -5062,6 +5100,7 @@ ${avisoPendente}
               <div class="item-meta-row">
                 <span class="bank-pill" style="color:var(--purple);border-color:rgba(192,132,252,0.35);background:rgba(192,132,252,0.08);">👩‍⚕️ Ganhos Scarlet</span>
                 ${f.categoria ? `<span class="cat-pill" style="color:var(--purple);border-color:rgba(192,132,252,0.3);">${f.categoria}</span>` : ''}
+                ${renderDataPrevistaBadge(f.dataPrevista, f.pago, false)}
               </div>
             </td>
             <td class="status-col">
@@ -5152,10 +5191,10 @@ ${avisoPendente}
     const benAtual = getBeneficiosCreditoMes(currentYear, currentMonth);
     const holeriteMesAtual = syncReceitaSalarioComHolerite(currentYear, currentMonth, monthData);
     (monthData.receitas || []).forEach(r => {
-      if (isItemVR(r) && !r.manual) {
-        r.valor = benAtual.vr;
-      } else if (isItemVA(r) && !r.manual) {
-        r.valor = benAtual.va;
+      if (isItemVR(r) && !r.manual && isSeedBenefitId(r.id)) {
+        r.valor = benAtual.vrBase != null ? benAtual.vrBase : benAtual.vr;
+      } else if (isItemVA(r) && !r.manual && isSeedBenefitId(r.id)) {
+        r.valor = benAtual.vaBase != null ? benAtual.vaBase : benAtual.va;
       }
     });
     const receitasList = monthData.receitas || [];
@@ -5195,6 +5234,7 @@ ${avisoPendente}
               <div class="item-meta-row">
                 ${renderOrigemBadge(r.conta, r.renda, r.nome)}
                 <span class="cat-pill">${r.categoria || (naoPecunia ? 'Benefício' : 'Receita')}</span>
+                ${renderDataPrevistaBadge(r.dataPrevista, r.pago, true)}
               </div>
             </td>
             <td class="status-col">
@@ -9293,6 +9333,14 @@ function onModalCategoriaChange(catVal) {
     document.getElementById('modalItemEditId').value = '';
     document.getElementById('modalItemNome').value = '';
     document.getElementById('modalItemValor').value = '';
+    const dataInput = document.getElementById('modalItemData');
+    if (dataInput) dataInput.value = '';
+    const dataLabel = document.getElementById('modalItemDataLabel');
+    if (dataLabel) {
+      dataLabel.textContent = tipo === 'receita'
+        ? '📅 Data que o saldo vai entrar (Opcional):'
+        : '📅 Data de vencimento / pagamento (Opcional):';
+    }
 
     const titularSelect = document.getElementById('modalItemTitular');
     if (titularSelect) titularSelect.value = titular;
@@ -9379,6 +9427,14 @@ function onModalCategoriaChange(catVal) {
     document.getElementById('modalItemEditId').value = `idx_${index}`;
     document.getElementById('modalItemNome').value = item.nome || '';
     document.getElementById('modalItemValor').value = item.valor != null ? item.valor : '';
+    const dataInput = document.getElementById('modalItemData');
+    if (dataInput) dataInput.value = item.dataPrevista || '';
+    const dataLabel = document.getElementById('modalItemDataLabel');
+    if (dataLabel) {
+      dataLabel.textContent = tipo === 'receita'
+        ? '📅 Data que o saldo vai entrar (Opcional):'
+        : '📅 Data de vencimento / pagamento (Opcional):';
+    }
 
     const titularSelect = document.getElementById('modalItemTitular');
     if (titularSelect) {
@@ -9483,8 +9539,9 @@ function onModalCategoriaChange(catVal) {
       nome = 'Outros Ganhos';
     }
     const valor = parseFloat(document.getElementById('modalItemValor').value) || 0;
-    const cat = document.getElementById('modalItemCategoria').value;
-    const renda = document.getElementById('modalItemRenda') ? document.getElementById('modalItemRenda').value : 'salario_usp';
+    const dataPrevista = (document.getElementById('modalItemData')?.value || '').trim();
+    let cat = document.getElementById('modalItemCategoria').value;
+    let renda = document.getElementById('modalItemRenda') ? document.getElementById('modalItemRenda').value : 'salario_usp';
     let conta = 'salario_bb';
     if (renda === 'emprestimo') conta = 'emprestimo_familiar';
     else if (renda === 'va_mercado') conta = 'cartao_va';
@@ -9525,6 +9582,27 @@ function onModalCategoriaChange(catVal) {
     }
 
     const payload = { nome, valor, categoria: cat, conta, renda, pago, titular };
+    if (dataPrevista) {
+      payload.dataPrevista = dataPrevista;
+    } else {
+      payload.dataPrevista = '';
+    }
+    // v166: marca receitas adicionadas manualmente (ex.: parcela extra de VA em Dezembro) como manuais
+    // para que nunca sejam descartadas pela dedupe nem tenham o valor sobrescrito pelo seed padrão.
+    if (tipo === 'receita') {
+      if (!editId) payload.manual = true;
+      if (isItemVA(payload) || isItemVR(payload) || cat === 'Benefícios' || isBeneficioNaoPecunia(payload)) {
+        payload.naoPecunia = true;
+        payload.categoria = 'Benefício (Não Pecúnia)';
+        if (isItemVR(payload)) {
+          payload.conta = 'cartao_vr';
+          payload.renda = 'vr_almoco';
+        } else if (isItemVA(payload)) {
+          payload.conta = 'cartao_va';
+          payload.renda = 'va_mercado';
+        }
+      }
+    }
     // v139: editar a provisão de caronas pelo modal cria um ajuste manual persistente.
     if (tipo === 'fixo') payload.valorManual = isCaronaItem({ nome });
     if (titular === 'scarlet') {
@@ -9616,6 +9694,15 @@ function onModalCategoriaChange(catVal) {
       payload.investLinkedVal = 0;
     }
 
+    if (itemOriginal && itemOriginal.manual) {
+      payload.manual = true;
+    }
+    if (editId && tipo === 'receita' && itemOriginal && (isItemVA(payload) || isItemVR(payload))) {
+      if (Math.abs((parseFloat(itemOriginal.valor) || 0) - valor) > 0.005) {
+        payload.manual = true;
+      }
+    }
+
     MatrixDB.saveState(state);
 
     if (editId && editId.startsWith('idx_')) {
@@ -9630,28 +9717,17 @@ function onModalCategoriaChange(catVal) {
     if (tipo === 'receita') {
       const curM = MatrixDB.getMonth(currentYear, currentMonth);
       if (curM) {
-        if (isItemVR(payload)) {
+        const editandoSeedBase = !!(editId && itemOriginal && isSeedBenefitId(itemOriginal.id));
+        if (editandoSeedBase && isItemVR(payload)) {
           curM.vrManual = valor;
           if (!curM.totais) curM.totais = {};
           curM.totais['VR'] = valor;
-          const st = MatrixDB.getState();
-          if (st && st.satellites && st.satellites.maracaju) {
-            st.satellites.maracaju.saldoVrRestante = valor;
-            st.satellites.maracaju.vrTotal = Math.max(valor, st.satellites.maracaju.vrTotal || 1105.16);
-            st.satellites.maracaju.manualOverride = true;
-            MatrixDB.saveState(st, 'manual_vr_override', { skipCloudSync: true });
-          }
-        } else if (isItemVA(payload)) {
+          MatrixDB.saveMonth(currentYear, currentMonth, curM, { reason: 'manual_vr_override' });
+        } else if (editandoSeedBase && isItemVA(payload)) {
           curM.vaManual = valor;
           if (!curM.totais) curM.totais = {};
           curM.totais['VA'] = valor;
-          const st = MatrixDB.getState();
-          if (st && st.satellites && st.satellites.maracaju) {
-            st.satellites.maracaju.saldoVaRestante = valor;
-            st.satellites.maracaju.vaTotal = Math.max(valor, st.satellites.maracaju.vaTotal || 2059.84);
-            st.satellites.maracaju.manualOverride = true;
-            MatrixDB.saveState(st, 'manual_va_override', { skipCloudSync: true });
-          }
+          MatrixDB.saveMonth(currentYear, currentMonth, curM, { reason: 'manual_va_override' });
         } else if (isReceitaSalarioMatheus(payload) && valor > 0) {
           const st = MatrixDB.getState();
           const hol = getHoleriteMes(currentYear, currentMonth, st);

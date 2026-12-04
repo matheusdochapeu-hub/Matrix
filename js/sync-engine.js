@@ -284,6 +284,8 @@ const SyncEngine = (function () {
                 if (!it.transferenciaScarlet) delete it.transferenciaScarlet;
                 if (!it.naoPecunia) delete it.naoPecunia;
                 if (!it.valorManual) delete it.valorManual;
+                if (!it.manual) delete it.manual;
+                if (!it.dataPrevista) delete it.dataPrevista;
                 if (it.metodo === 'debito') delete it.metodo;
                 if (it.conta === 'debito_nubank') delete it.conta;
                 if (!it.pago) delete it.pago;
@@ -597,6 +599,12 @@ const SyncEngine = (function () {
   // ou quando uma é o seed canônico (rec_...) e a outra é a cópia antiga curta (r0, r1...).
   function mesmaReceita(a, b) {
     if (!a || !b) return false;
+    // v166: se algum dos lançamentos foi adicionado manualmente com ID distinto ou possui data prevista distinta,
+    // trata como parcelas independentes (ex.: 2ª parcela / abono extra de VA em Dezembro).
+    if (a.id && b.id && a.id !== b.id && (a.manual === true || b.manual === true)) return false;
+    const dataA = String(a.dataPrevista || '').trim();
+    const dataB = String(b.dataPrevista || '').trim();
+    if (dataA && dataB && dataA !== dataB) return false;
     const nomeA = normalizarNomeReceita(a.nome);
     const nomeB = normalizarNomeReceita(b.nome);
     if (!nomeA || nomeA !== nomeB) return false;

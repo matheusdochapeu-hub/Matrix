@@ -74,7 +74,7 @@ const MatrixDB = (function () {
   function mergeReceitaFields(keep, drop) {
     if (!keep || !drop) return keep;
     if (drop.pago && !keep.pago) keep.pago = true;
-    ['conta', 'renda', 'categoria', 'naoPecunia', 'titular', 'dataHora', 'observacao', 'manual', 'isFisioBase'].forEach(k => {
+    ['conta', 'renda', 'categoria', 'naoPecunia', 'titular', 'dataHora', 'dataPrevista', 'observacao', 'manual', 'isFisioBase'].forEach(k => {
       if (keep[k] == null && drop[k] != null) keep[k] = drop[k];
     });
     return keep;
@@ -82,7 +82,7 @@ const MatrixDB = (function () {
 
   /**
    * Remove duplicatas de receita do mesmo mês:
-   *  1) mesmo nome + mesmo valor (duplicata exata);
+   *  1) mesmo nome + mesmo valor (duplicata exata de importação/seed — nunca apaga lançamentos manuais extras ou com data prevista diferente);
    *  2) seed canônico (rec_sal_..., rec_va_...) + cópia antiga curta (r0, r1...).
    * Nunca mexe em fixos/outros/diários nem em receitas de nomes diferentes.
    */
@@ -96,9 +96,16 @@ const MatrixDB = (function () {
         out.push(item);
         continue;
       }
+      // v166: lançamentos criados manualmente pelo usuário (ex.: parcela extra de VA em Dezembro)
+      // nunca devem ser descartados como duplicata automática.
+      if (item.manual === true) {
+        out.push(item);
+        continue;
+      }
       const nome = normalizarNomeReceita(item.nome);
       const valor = (Math.round((parseFloat(item.valor) || 0) * 100) / 100).toFixed(2);
-      const chave = nome + '|' + valor;
+      const dataKey = String(item.dataPrevista || '').trim();
+      const chave = nome + '|' + valor + (dataKey ? '|' + dataKey : '');
       const idx = exactIndex.get(chave);
       if (idx != null && out[idx]) {
         const kept = out[idx];
