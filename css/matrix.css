@@ -4262,3 +4262,117 @@ body {
     margin-bottom: 12px !important;
   }
 }
+
+/* ==========================================================================
+   v169: BOTÕES SEGMENTADOS DE ALTO CONTRASTE (PENDENTE / PAGO & RECORRÊNCIA)
+   ========================================================================== */
+.status-toggle-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+.status-toggle-option {
+  position: relative;
+  display: block;
+  cursor: pointer;
+  margin: 0;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.status-toggle-option input[type="radio"] {
+  position: absolute;
+  opacity: 0;
+  width: 0;
+  height: 0;
+  pointer-events: none;
+}
+
+.status-toggle-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 44px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  font-family: var(--font-mono);
+  font-size: 12.5px;
+  font-weight: 700;
+  letter-spacing: 0.3px;
+  text-align: center;
+  background: rgba(255, 255, 255, 0.025);
+  border: 1.5px solid rgba(255, 255, 255, 0.12);
+  color: var(--text-dim);
+  opacity: 0.62;
+  transition: all 0.16s ease;
+}
+
+.status-toggle-btn .status-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  border: 1.5px solid currentColor;
+  flex-shrink: 0;
+  transition: all 0.16s ease;
+}
+
+.status-toggle-option:hover .status-toggle-btn {
+  opacity: 0.92;
+  border-color: rgba(255, 255, 255, 0.28);
+  background: rgba(255, 255, 255, 0.05);
+}
+
+.status-toggle-option input[type="radio"]:focus-visible + .status-toggle-btn {
+  outline: 2px solid var(--cyan);
+  outline-offset: 2px;
+}
+
+/* Selecionado: PENDENTE (Âmbar de alto contraste) */
+.status-toggle-option input[type="radio"]:checked + .status-toggle-btn.is-pendente {
+  opacity: 1;
+  color: #fef08a;
+  background: rgba(245, 158, 11, 0.22);
+  border-color: var(--amber);
+  box-shadow: 0 0 14px rgba(245, 158, 11, 0.35), inset 0 0 10px rgba(245, 158, 11, 0.14);
+}
+.status-toggle-option input[type="radio"]:checked + .status-toggle-btn.is-pendente .status-dot {
+  background: var(--amber);
+  border-color: #fef08a;
+  box-shadow: 0 0 8px var(--amber);
+}
+
+/* Selecionado: PAGO / CONCLUÍDO (Verde Matrix de alto contraste) */
+.status-toggle-option input[type="radio"]:checked + .status-toggle-btn.is-pago {
+  opacity: 1;
+  color: #dcfce7;
+  background: rgba(0, 255, 102, 0.2);
+  border-color: var(--matrix-green);
+  box-shadow: 0 0 14px rgba(0, 255, 102, 0.35), inset 0 0 10px rgba(0, 255, 102, 0.14);
+}
+.status-toggle-option input[type="radio"]:checked + .status-toggle-btn.is-pago .status-dot {
+  background: var(--matrix-green);
+  border-color: #dcfce7;
+  box-shadow: 0 0 8px var(--matrix-green);
+}
+
+/* Variante compacta (para duração da recorrência e modal de gasto rápido) */
+.status-toggle-btn.compact {
+  min-height: 38px;
+  padding: 8px 10px;
+  font-size: 11.5px;
+  gap: 6px;
+}
+
+@media (max-width: 480px) {
+  .status-toggle-grid {
+    gap: 8px;
+  }
+  .status-toggle-btn {
+    font-size: 11.5px;
+    padding: 9px 8px;
+    gap: 6px;
+  }
+}

@@ -16,7 +16,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
   
-  <link rel="stylesheet" href="css/matrix.css?v=168">
+  <link rel="stylesheet" href="css/matrix.css?v=169">
 <link rel="stylesheet" href="nexo-theme.css">
 </head>
 <body>
@@ -1891,16 +1891,16 @@
       </div>
 
       <!-- Seletor Explicito de Status (Pendente / Pago) -->
-      <div style="background:#050807;border:1px solid var(--border-dim);padding:10px;border-radius:var(--radius-xs);margin-bottom:14px;">
-        <label style="font-size:11px;color:var(--text-muted);display:block;margin-bottom:6px;">Status deste Lançamento:</label>
-        <div style="display:flex;gap:18px;">
-          <label style="display:flex;align-items:center;gap:6px;cursor:pointer;font-family:var(--font-mono);font-size:12px;">
+      <div style="background:#050807;border:1px solid var(--border-dim);padding:10px 12px;border-radius:var(--radius-xs);margin-bottom:14px;">
+        <label style="font-size:11px;color:var(--text-muted);display:block;margin-bottom:8px;">Status deste Lançamento:</label>
+        <div class="status-toggle-grid">
+          <label class="status-toggle-option">
             <input type="radio" name="modalItemStatusRadio" id="modalItemStatusPendente" value="pendente" checked>
-            <span style="color:var(--amber);font-weight:600;">⏳ PENDENTE</span>
+            <span class="status-toggle-btn is-pendente"><span class="status-dot"></span>⏳ PENDENTE</span>
           </label>
-          <label style="display:flex;align-items:center;gap:6px;cursor:pointer;font-family:var(--font-mono);font-size:12px;">
+          <label class="status-toggle-option">
             <input type="radio" name="modalItemStatusRadio" id="modalItemStatusPago" value="pago">
-            <span style="color:var(--matrix-green);font-weight:600;">✅ PAGO / CONCLUÍDO</span>
+            <span class="status-toggle-btn is-pago"><span class="status-dot"></span>✅ PAGO</span>
           </label>
         </div>
       </div>
@@ -1916,15 +1916,15 @@
         </div>
 
         <div id="modalRecorrenciaFields" style="display:none;margin-top:10px;padding-top:10px;border-top:1px solid rgba(255,255,255,0.08);">
-          <label style="font-size:11px;color:var(--text-muted);display:block;margin-bottom:6px;">Duração da recorrência:</label>
-          <div style="display:flex;gap:14px;flex-wrap:wrap;">
-            <label style="display:flex;align-items:center;gap:6px;cursor:pointer;font-size:11.5px;color:var(--text-bright);">
+          <label style="font-size:11px;color:var(--text-muted);display:block;margin-bottom:8px;">Duração da recorrência:</label>
+          <div class="status-toggle-grid">
+            <label class="status-toggle-option">
               <input type="radio" name="modalRecorrenciaModo" id="modalRecorrenciaSemFim" value="sem_fim" checked onchange="MatrixApp.onModalRecorrenciaModoChange('sem_fim')">
-              <span>♾️ Sem data para acabar (Contínua)</span>
+              <span class="status-toggle-btn is-pago compact"><span class="status-dot"></span>♾️ Sem fim</span>
             </label>
-            <label style="display:flex;align-items:center;gap:6px;cursor:pointer;font-size:11.5px;color:var(--amber);font-weight:600;">
+            <label class="status-toggle-option">
               <input type="radio" name="modalRecorrenciaModo" id="modalRecorrenciaComFim" value="com_fim" onchange="MatrixApp.onModalRecorrenciaModoChange('com_fim')">
-              <span>📅 Tem data para acabar</span>
+              <span class="status-toggle-btn is-pendente compact"><span class="status-dot"></span>📅 Com fim</span>
             </label>
           </div>
 
@@ -2458,16 +2458,16 @@
         </div>
       </div>
 
-      <div style="display:flex;justify-content:space-between;align-items:center;background:#050807;padding:10px 12px;border:1px solid var(--border-dim);border-radius:var(--radius-xs);margin-bottom:14px;">
-        <span style="font-size:11.5px;color:var(--text-main);font-family:var(--font-mono);">Status do Pagamento:</span>
-        <div style="display:flex;gap:12px;">
-          <label style="cursor:pointer;font-size:11.5px;display:flex;align-items:center;gap:4px;">
+      <div style="background:#050807;padding:10px 12px;border:1px solid var(--border-dim);border-radius:var(--radius-xs);margin-bottom:14px;">
+        <span style="font-size:11px;color:var(--text-muted);display:block;margin-bottom:8px;">Status do Pagamento:</span>
+        <div class="status-toggle-grid">
+          <label class="status-toggle-option">
             <input type="radio" name="quickExpensePago" id="quickExpensePagoSim" value="true" checked>
-            <span style="color:var(--matrix-green);font-weight:bold;">✅ Já Pago / Debitado</span>
+            <span class="status-toggle-btn is-pago compact"><span class="status-dot"></span>✅ Já Pago</span>
           </label>
-          <label style="cursor:pointer;font-size:11.5px;display:flex;align-items:center;gap:4px;">
+          <label class="status-toggle-option">
             <input type="radio" name="quickExpensePago" id="quickExpensePagoNao" value="false">
-            <span style="color:var(--amber);">⏳ Pendente</span>
+            <span class="status-toggle-btn is-pendente compact"><span class="status-dot"></span>⏳ Pendente</span>
           </label>
         </div>
       </div>
@@ -3074,28 +3074,28 @@
   </div>
 
   <!-- SCRIPTS -->
-  <script src="js/seed-data.js?v=168"></script>
-  <script src="js/matrix-rain.js?v=168"></script>
-  <script src="js/db.js?v=168"></script>
-  <script src="js/calendar-engine.js?v=168"></script>
-  <script src="js/amortization-engine.js?v=168"></script>
-  <script src="js/scenario-simulator.js?v=168"></script>
-  <script src="js/vendor/pdf.min.js?v=168"></script>
+  <script src="js/seed-data.js?v=169"></script>
+  <script src="js/matrix-rain.js?v=169"></script>
+  <script src="js/db.js?v=169"></script>
+  <script src="js/calendar-engine.js?v=169"></script>
+  <script src="js/amortization-engine.js?v=169"></script>
+  <script src="js/scenario-simulator.js?v=169"></script>
+  <script src="js/vendor/pdf.min.js?v=169"></script>
   <script>
     if (window.pdfjsLib && window.pdfjsLib.GlobalWorkerOptions) {
       try {
-        window.pdfjsLib.GlobalWorkerOptions.workerSrc = new URL('js/vendor/pdf.worker.min.js?v=168', window.location.href).href;
+        window.pdfjsLib.GlobalWorkerOptions.workerSrc = new URL('js/vendor/pdf.worker.min.js?v=169', window.location.href).href;
       } catch (e) {
-        window.pdfjsLib.GlobalWorkerOptions.workerSrc = './js/vendor/pdf.worker.min.js?v=168';
+        window.pdfjsLib.GlobalWorkerOptions.workerSrc = './js/vendor/pdf.worker.min.js?v=169';
       }
     }
   </script>
-  <script src="js/pdf-reader.js?v=168"></script>
-  <script src="js/faturas-data.js?v=168"></script>
-<script src="js/satellite-connectors.js?v=168"></script>
-  <script src="js/sync-engine.js?v=168"></script>
-  <script src="js/market-quotes.js?v=168"></script>
-  <script src="js/app.js?v=168"></script>
+  <script src="js/pdf-reader.js?v=169"></script>
+  <script src="js/faturas-data.js?v=169"></script>
+<script src="js/satellite-connectors.js?v=169"></script>
+  <script src="js/sync-engine.js?v=169"></script>
+  <script src="js/market-quotes.js?v=169"></script>
+  <script src="js/app.js?v=169"></script>
 
   <!-- Service Worker para suporte Offline PWA -->
   <script>
@@ -3107,7 +3107,7 @@
           window.location.reload();
         }
       });
-      navigator.serviceWorker.register('sw.js?v=168', { updateViaCache: 'none' }).then(r => r.update()).catch(() => {});
+      navigator.serviceWorker.register('sw.js?v=169', { updateViaCache: 'none' }).then(r => r.update()).catch(() => {});
     }
   </script>
 
