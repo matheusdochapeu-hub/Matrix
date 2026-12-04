@@ -3290,32 +3290,42 @@ const MatrixApp = (function () {
       const outrasRendasScarletVal = getOutrasRendasScarletMes(currentYear, currentMonth);
       const scarletTotalVal = fisioVal + outrasRendasScarletVal;
 
-      // Se atendimentos de Scarlet não estiverem no array de receitas, insere na visualização
+      // Se atendimentos de Scarlet não estiverem no array de receitas, insere na visualização da Scarlet
       const temFisioNoArray = todasReceitas.some(r => isReceitaFisioFlowBase(r));
       if (!temFisioNoArray && fisioVal > 0) {
         todasReceitas.push({
           id: 'sat_fisioflow_view',
           nome: 'Ganhos Scarlet (Atendimentos)',
-          categoria: 'Atendimentos / Scarlet',
+          categoria: 'Fisio Scarlet',
+          titular: 'scarlet',
+          renda: 'ganhos_scarlet',
           valor: fisioVal,
           pago: true
         });
       }
 
+      // v167: Separação estrita entre Proventos do Matheus e Proventos da Scarlet (nunca misturar na mesma tabela/total)
       const receitasPecunia = todasReceitas.filter(r => !isBeneficioNaoPecunia(r));
+      const receitasPecuniaMatheus = receitasPecunia.filter(r => !isReceitaDaScarlet(r));
+      const receitasPecuniaScarlet = receitasPecunia.filter(r => isReceitaDaScarlet(r));
       const beneficiosNaoPecunia = todasReceitas.filter(r => isBeneficioNaoPecunia(r));
-      const totalPecunia = receitasPecunia.reduce((a, b) => a + (parseFloat(b.valor) || 0), 0);
+
+      const totalPecuniaMatheus = receitasPecuniaMatheus.reduce((a, b) => a + (parseFloat(b.valor) || 0), 0);
+      const totalPecuniaScarlet = receitasPecuniaScarlet.reduce((a, b) => a + (parseFloat(b.valor) || 0), 0);
       const totalNaoPecunia = beneficiosNaoPecunia.reduce((a, b) => a + (parseFloat(b.valor) || 0), 0);
-      let rendaExtraVal = 0;
-      receitasPecunia.forEach(r => {
-        if (isReceitaExtraMatheus(r)) {
-          rendaExtraVal += (parseFloat(r.valor) || 0);
-        }
+
+      let rendaExtraMatheusVal = 0;
+      let val13Matheus = 0;
+      receitasPecuniaMatheus.forEach(r => {
+        const v = parseFloat(r.valor) || 0;
+        if (isReceita13Salario(r)) val13Matheus += v;
+        else if (isReceitaExtraMatheus(r)) rendaExtraMatheusVal += v;
       });
+      const extrasE13Matheus = rendaExtraMatheusVal + val13Matheus;
 
       html = `
         <div style="font-family:var(--font-mono);font-size:12px;">
-          <!-- Equação Visual de Ganhos -->
+          <!-- Equação Visual de Ganhos (Matheus separado de Scarlet) -->
           <div class="unified-equation-banner cyan-banner" style="margin-bottom:12px;">
             <div class="eq-part">
               <span class="eq-label">Salário USP</span>
@@ -3323,40 +3333,40 @@ const MatrixApp = (function () {
             </div>
             <span class="eq-op" style="color:var(--cyan);">+</span>
             <div class="eq-part">
-              <span class="eq-label">Renda Extra</span>
-              <strong class="eq-val" style="color:var(--matrix-green);">${formatBRL(rendaExtraVal)}</strong>
-            </div>
-            <span class="eq-op" style="color:var(--cyan);">+</span>
-            <div class="eq-part">
-              <span class="eq-label">Scarlet Total</span>
-              <strong class="eq-val" style="color:var(--cyan);">${formatBRL(scarletTotalVal)}</strong>
+              <span class="eq-label">${val13Matheus > 0 ? '13º + Extras' : 'Renda Extra'}</span>
+              <strong class="eq-val" style="color:var(--matrix-green);">${formatBRL(extrasE13Matheus)}</strong>
             </div>
             <span class="eq-op" style="color:var(--cyan);">=</span>
             <div class="eq-part">
-              <span class="eq-label">Total Pecúnia</span>
-              <strong class="eq-val" style="color:var(--text-bright);">${formatBRL(salUspVal + rendaExtraVal + scarletTotalVal)}</strong>
+              <span class="eq-label">Ganhos Matheus</span>
+              <strong class="eq-val" style="color:var(--text-bright);">${formatBRL(totalPecuniaMatheus)}</strong>
+            </div>
+            <span class="eq-op" style="color:var(--purple);">|</span>
+            <div class="eq-part">
+              <span class="eq-label" style="color:var(--purple);">Scarlet (Separado)</span>
+              <strong class="eq-val" style="color:var(--purple);">${formatBRL(scarletTotalVal)}</strong>
             </div>
           </div>
 
-          <!-- Bloco Receitas em Pecúnia -->
+          <!-- Bloco 1: Receitas em Pecúnia Exclusivas do Matheus -->
           <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
-            <span style="font-weight:700;color:var(--cyan);font-size:12px;text-transform:uppercase;">💵 Proventos em Pecúnia (Dinheiro em Conta):</span>
-            <strong style="color:var(--cyan);font-size:13px;">${formatBRL(totalPecunia)}</strong>
+            <span style="font-weight:700;color:var(--cyan);font-size:12px;text-transform:uppercase;">👨‍💼 Proventos do Matheus (Conta Corrente):</span>
+            <strong style="color:var(--cyan);font-size:13px;">${formatBRL(totalPecuniaMatheus)}</strong>
           </div>
           <table class="data-table" style="margin-bottom:16px;">
             <thead>
               <tr>
-                <th>Fonte de Receita</th>
+                <th>Fonte de Receita (Matheus)</th>
                 <th>Status</th>
                 <th style="text-align:right;">Valor</th>
               </tr>
             </thead>
             <tbody>
-              ${receitasPecunia.length === 0 ? `<tr><td colspan="3" style="text-align:center;color:var(--text-muted);">Nenhum provento cadastrado.</td></tr>` : receitasPecunia.map(it => `
+              ${receitasPecuniaMatheus.length === 0 ? `<tr><td colspan="3" style="text-align:center;color:var(--text-muted);">Nenhum provento do Matheus cadastrado.</td></tr>` : receitasPecuniaMatheus.map(it => `
                 <tr>
                   <td>
                     <strong>${it.nome}</strong>
-                    <div style="font-size:10px;color:var(--text-dim);">${it.categoria || 'Salário / Proventos'}</div>
+                    <div style="font-size:10px;color:var(--text-dim);">${it.categoria || 'Salário / Proventos'}${it.dataPrevista ? ` • 📅 ${formatDataBR(it.dataPrevista)}` : ''}</div>
                   </td>
                   <td>
                     <span class="status-badge ${it.pago ? 'pago' : 'pendente'}">
@@ -3369,7 +3379,42 @@ const MatrixApp = (function () {
             </tbody>
           </table>
 
-          <!-- Bloco Benefícios Não Pecúnia -->
+          <!-- Bloco 2: Receitas da Scarlet (Separadas — NÃO somam nos ganhos do Matheus) -->
+          ${receitasPecuniaScarlet.length > 0 ? `
+          <div style="background:rgba(192,132,252,0.05);border:1px solid rgba(192,132,252,0.28);border-radius:var(--radius-sm);padding:10px 12px;margin-bottom:16px;">
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
+              <span style="font-weight:700;color:var(--purple);font-size:11.5px;text-transform:uppercase;">👩‍⚕️ Proventos da Scarlet (Separados • Não somam no Matheus):</span>
+              <strong style="color:var(--purple);font-size:12.5px;">${formatBRL(totalPecuniaScarlet)}</strong>
+            </div>
+            <table class="data-table" style="margin-bottom:0;">
+              <thead>
+                <tr>
+                  <th>Fonte de Receita (Scarlet)</th>
+                  <th>Status</th>
+                  <th style="text-align:right;">Valor</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${receitasPecuniaScarlet.map(it => `
+                  <tr>
+                    <td>
+                      <strong style="color:var(--text-bright);">${it.nome}</strong>
+                      <div style="font-size:10px;color:var(--text-dim);">${it.categoria || 'Outras Rendas Scarlet'}${it.dataPrevista ? ` • 📅 ${formatDataBR(it.dataPrevista)}` : ''}</div>
+                    </td>
+                    <td>
+                      <span class="status-badge ${it.pago ? 'pago' : 'pendente'}">
+                        ${it.pago ? '✅ Recebido' : '⏳ A Receber'}
+                      </span>
+                    </td>
+                    <td class="val-col" style="color:var(--purple);font-weight:700;">${formatBRL(it.valor)}</td>
+                  </tr>
+                `).join('')}
+              </tbody>
+            </table>
+          </div>
+          ` : ''}
+
+          <!-- Bloco 3: Benefícios Não Pecúnia -->
           <div style="background:rgba(251,191,36,0.06);border:1px solid rgba(251,191,36,0.25);border-radius:var(--radius-sm);padding:10px 12px;margin-bottom:12px;">
             <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
               <span style="font-weight:700;color:var(--amber);font-size:11.5px;text-transform:uppercase;">🛒 Benefícios de Alimentação (Não Pecúnia):</span>
@@ -5201,18 +5246,20 @@ ${avisoPendente}
 
     // Separação Estrita de Pecúnia (Dinheiro Líquido em Conta) e Benefícios Não-Pecúnia (VA/VR Alimentação)
     const receitasPecuniaList = receitasList.filter(r => !isBeneficioNaoPecunia(r));
+    const receitasPecuniaMatheusList = receitasPecuniaList.filter(r => !isReceitaDaScarlet(r));
     const beneficiosNaoPecuniaList = receitasList.filter(r => isBeneficioNaoPecunia(r));
 
     const totalReceitasPecunia = receitasPecuniaList.reduce((acc, it) => acc + (parseFloat(it.valor) || 0), 0);
-    const pagasReceitasPecunia = receitasPecuniaList.filter(it => it.pago).reduce((acc, it) => acc + (parseFloat(it.valor) || 0), 0);
-    const pendentesReceitasPecunia = Math.max(0, totalReceitasPecunia - pagasReceitasPecunia);
+    const totalReceitasMatheus = receitasPecuniaMatheusList.reduce((acc, it) => acc + (parseFloat(it.valor) || 0), 0);
+    const pagasReceitasMatheus = receitasPecuniaMatheusList.filter(it => it.pago).reduce((acc, it) => acc + (parseFloat(it.valor) || 0), 0);
+    const pendentesReceitasMatheus = Math.max(0, totalReceitasMatheus - pagasReceitasMatheus);
 
     const totalBeneficiosNaoPecunia = beneficiosNaoPecuniaList.reduce((acc, it) => acc + (parseFloat(it.valor) || 0), 0);
 
-    // Termômetro de Receitas reflete a pecúnia
-    if (document.getElementById('receitasPagoLabel')) document.getElementById('receitasPagoLabel').textContent = formatBRL(pagasReceitasPecunia);
-    if (document.getElementById('receitasPendenteLabel')) document.getElementById('receitasPendenteLabel').textContent = formatBRL(pendentesReceitasPecunia);
-    const pctReceitas = totalReceitasPecunia > 0 ? (pagasReceitasPecunia / totalReceitasPecunia) * 100 : 0;
+    // Termômetro de Receitas reflete a pecúnia do Matheus (receitas da Scarlet ficam marcadas com selo 👩‍⚕️ SCARLET e contabilizadas no card dela)
+    if (document.getElementById('receitasPagoLabel')) document.getElementById('receitasPagoLabel').textContent = formatBRL(pagasReceitasMatheus);
+    if (document.getElementById('receitasPendenteLabel')) document.getElementById('receitasPendenteLabel').textContent = formatBRL(pendentesReceitasMatheus);
+    const pctReceitas = totalReceitasMatheus > 0 ? (pagasReceitasMatheus / totalReceitasMatheus) * 100 : 0;
     if (document.getElementById('receitasProgressBar')) document.getElementById('receitasProgressBar').style.width = pctReceitas.toFixed(1) + '%';
 
     const receitasTbody = document.getElementById('receitasTableBody');
@@ -5222,12 +5269,18 @@ ${avisoPendente}
       } else {
         receitasTbody.innerHTML = receitasList.map((r, i) => {
           const naoPecunia = isBeneficioNaoPecunia(r);
+          const daScarlet = !naoPecunia && isReceitaDaScarlet(r);
           const vinculadoHolerite = !!(holeriteMesAtual && isReceitaSalarioMatheus(r));
+          const rowBg = naoPecunia
+            ? 'background:rgba(251,191,36,0.035);'
+            : (daScarlet ? 'background:rgba(192,132,252,0.045);' : '');
+          const valCor = naoPecunia ? 'var(--amber)' : (daScarlet ? 'var(--purple)' : 'var(--cyan)');
           return `
-          <tr class="${r.pago ? 'paid' : ''}" style="${naoPecunia ? 'background:rgba(251,191,36,0.035);' : ''}">
+          <tr class="${r.pago ? 'paid' : ''}" style="${rowBg}">
             <td class="desc-col" style="cursor:pointer;" onclick="MatrixApp.editItemByIndex('${currentYear}', '${currentMonth}', 'receita', ${i})" title="Toque para editar esta receita">
               <div style="display:flex;align-items:center;gap:4px;flex-wrap:wrap;">
                 <strong>${r.nome}</strong>
+                ${daScarlet ? `<span class="cat-pill" style="background:rgba(192,132,252,0.16);color:var(--purple);border:1px solid rgba(192,132,252,0.45);font-size:8.5px;" title="Receita da Scarlet — contabilizada no card Sobra Scarlet (não soma nos ganhos do Matheus)">👩‍⚕️ SCARLET</span>` : ''}
                 ${vinculadoHolerite ? `<span class="cat-pill" style="background:rgba(0,255,102,0.12);color:var(--matrix-green);border:1px solid rgba(0,255,102,0.38);font-size:8.5px;" title="Valor sincronizado automaticamente com o holerite lançado em ${currentMonth}/${currentYear}">📄 HOLERITE</span>` : ''}
                 ${naoPecunia ? `<span class="cat-pill" style="background:rgba(251,191,36,0.15);color:var(--amber);border:1px solid rgba(251,191,36,0.4);font-size:8.5px;" title="Benefício de Alimentação: não é dinheiro em pecúnia para pagar contas bancárias">🛒 NÃO-PECÚNIA</span>` : ''}
               </div>
@@ -5245,9 +5298,9 @@ ${avisoPendente}
                 ${r.pago ? '✅ PAGO' : '⏳ PEND.'}
               </button>
             </td>
-            <td class="val-col" style="color:${naoPecunia ? 'var(--amber)' : 'var(--cyan)'};font-weight:700;">
+            <td class="val-col" style="color:${valCor};font-weight:700;">
               ${formatBRL(r.valor)}
-              ${naoPecunia ? `<div style="font-size:9px;color:var(--text-dim);font-weight:normal;">(Alimentação)</div>` : ''}
+              ${naoPecunia ? `<div style="font-size:9px;color:var(--text-dim);font-weight:normal;">(Alimentação)</div>` : (daScarlet ? `<div style="font-size:9px;color:var(--purple);font-weight:normal;">(Scarlet)</div>` : '')}
             </td>
             <td class="action-col">
               <button class="btn-icon edit" title="Editar esta receita" onclick="MatrixApp.editItemByIndex('${currentYear}', '${currentMonth}', 'receita', ${i})">✏️</button>
@@ -9310,16 +9363,27 @@ function onModalCategoriaChange(catVal) {
   }
 
   function onModalTitularChange(val) {
+    const tipo = document.getElementById('modalItemTipo')?.value || 'fixo';
     const rendaSelect = document.getElementById('modalItemRenda');
     const catSelect = document.getElementById('modalItemCategoria');
     const nomeInput = document.getElementById('modalItemNome');
     if (val === 'scarlet') {
-      if (rendaSelect) rendaSelect.value = 'ganhos_scarlet';
-      if (catSelect && (catSelect.value === 'Habitação' || catSelect.value === 'Salário' || catSelect.value === 'Outros')) {
-        catSelect.value = 'Psicóloga & Terapias';
-      }
-      if (nomeInput && !nomeInput.value) {
-        nomeInput.placeholder = 'Ex: Psicóloga da Scarlet, Aporte Renda+ 2055, Unimed...';
+      if (tipo === 'receita') {
+        if (rendaSelect) rendaSelect.value = 'outras_rendas_scarlet';
+        if (catSelect && (catSelect.value === 'Salário' || catSelect.value === 'Outros' || catSelect.value === 'Outros Ganhos' || catSelect.value === 'Renda Extra')) {
+          catSelect.value = 'Outras Rendas Scarlet';
+        }
+        if (nomeInput && !nomeInput.value) {
+          nomeInput.placeholder = 'Ex: Atendimentos Scarlet, Pgt Sheila, Reembolsos...';
+        }
+      } else {
+        if (rendaSelect) rendaSelect.value = 'ganhos_scarlet';
+        if (catSelect && (catSelect.value === 'Habitação' || catSelect.value === 'Salário' || catSelect.value === 'Outros')) {
+          catSelect.value = 'Psicóloga & Terapias';
+        }
+        if (nomeInput && !nomeInput.value) {
+          nomeInput.placeholder = 'Ex: Psicóloga da Scarlet, Aporte Renda+ 2055, Unimed...';
+        }
       }
     } else {
       if (rendaSelect && (rendaSelect.value === 'ganhos_scarlet' || rendaSelect.value === 'outras_rendas_scarlet')) {
@@ -9438,7 +9502,8 @@ function onModalCategoriaChange(catVal) {
 
     const titularSelect = document.getElementById('modalItemTitular');
     if (titularSelect) {
-      titularSelect.value = isGastoDaScarlet(item) ? 'scarlet' : 'matheus';
+      const ehScarlet = (tipo === 'receita') ? isReceitaDaScarlet(item) : isGastoDaScarlet(item);
+      titularSelect.value = ehScarlet ? 'scarlet' : 'matheus';
     }
 
     const catSelect = document.getElementById('modalItemCategoria');
@@ -9607,7 +9672,13 @@ function onModalCategoriaChange(catVal) {
     if (tipo === 'fixo') payload.valorManual = isCaronaItem({ nome });
     if (titular === 'scarlet') {
       if (tipo === 'receita') {
-        if (payload.renda !== 'outras_rendas_scarlet') payload.renda = 'ganhos_scarlet';
+        if (!isReceitaFisioFlowBase(payload)) {
+          payload.renda = 'outras_rendas_scarlet';
+          payload.conta = 'scarlet_extra';
+        } else {
+          payload.renda = 'ganhos_scarlet';
+          payload.conta = 'scarlet_fisio';
+        }
       } else {
         if (!payload.renda || payload.renda === 'salario_usp') payload.renda = 'ganhos_scarlet';
         if (!payload.conta || payload.conta === 'salario_bb') payload.conta = 'scarlet_fisio';
