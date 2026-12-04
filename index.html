@@ -16,7 +16,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
   
-  <link rel="stylesheet" href="css/matrix.css?v=163">
+  <link rel="stylesheet" href="css/matrix.css?v=164">
 <link rel="stylesheet" href="nexo-theme.css">
 </head>
 <body>
@@ -60,7 +60,7 @@
         <!-- Month Navigation -->
         <div class="month-selector">
           <button id="prevMonthBtn" class="btn-icon" title="Mês Anterior">◀</button>
-          <div id="currentMonthDisplay" class="month-display" title="Clique para voltar para o Mês Atual" onclick="MatrixApp.goToCurrentRealMonth()" style="cursor:pointer;">Novembro / 2026</div>
+          <div id="currentMonthDisplay" class="month-display" title="Clique para voltar para o Mês Atual" onclick="MatrixApp.goToCurrentRealMonth()" style="cursor:pointer;">Dezembro / 2026</div>
           <button id="nextMonthBtn" class="btn-icon" title="Próximo Mês">▶</button>
           <button id="btnCurrentMonth" class="btn-today-nav" title="Voltar para o Mês Atual" onclick="MatrixApp.goToCurrentRealMonth()">
             <span class="today-dot">●</span> <span>Mês Atual</span>
@@ -91,9 +91,10 @@
         <div class="unified-title-wrap">
           <h2 class="unified-title">
             <span>👥 Renda & Orçamento Conjunto</span>
-            <span class="unified-period-badge" id="topActivePeriodBadge">Novembro / 2026</span>
+            <span class="unified-period-badge" id="topActivePeriodBadge">Dezembro / 2026</span>
+            <button type="button" id="btnClosePeriod" class="btn-close-period is-active-period" onclick="MatrixApp.toggleEncerrarPeriodoAtual()" title="Encerrar este período e avançar o Mês Atual">🔒 Encerrar Mês</button>
           </h2>
-          <div class="unified-subtitle">
+          <div class="unified-subtitle" id="topPeriodCycleSubtitle">
             Fluxo unificado Matheus + Scarlet • Conciliação bancária e sobras em tempo real
           </div>
         </div>
@@ -3031,28 +3032,28 @@
   </div>
 
   <!-- SCRIPTS -->
-  <script src="js/seed-data.js?v=163"></script>
-  <script src="js/matrix-rain.js?v=163"></script>
-  <script src="js/db.js?v=163"></script>
-  <script src="js/calendar-engine.js?v=163"></script>
-  <script src="js/amortization-engine.js?v=163"></script>
-  <script src="js/scenario-simulator.js?v=163"></script>
-  <script src="js/vendor/pdf.min.js?v=163"></script>
+  <script src="js/seed-data.js?v=164"></script>
+  <script src="js/matrix-rain.js?v=164"></script>
+  <script src="js/db.js?v=164"></script>
+  <script src="js/calendar-engine.js?v=164"></script>
+  <script src="js/amortization-engine.js?v=164"></script>
+  <script src="js/scenario-simulator.js?v=164"></script>
+  <script src="js/vendor/pdf.min.js?v=164"></script>
   <script>
     if (window.pdfjsLib && window.pdfjsLib.GlobalWorkerOptions) {
       try {
-        window.pdfjsLib.GlobalWorkerOptions.workerSrc = new URL('js/vendor/pdf.worker.min.js?v=163', window.location.href).href;
+        window.pdfjsLib.GlobalWorkerOptions.workerSrc = new URL('js/vendor/pdf.worker.min.js?v=164', window.location.href).href;
       } catch (e) {
-        window.pdfjsLib.GlobalWorkerOptions.workerSrc = './js/vendor/pdf.worker.min.js?v=163';
+        window.pdfjsLib.GlobalWorkerOptions.workerSrc = './js/vendor/pdf.worker.min.js?v=164';
       }
     }
   </script>
-  <script src="js/pdf-reader.js?v=163"></script>
-  <script src="js/faturas-data.js?v=163"></script>
-<script src="js/satellite-connectors.js?v=163"></script>
-  <script src="js/sync-engine.js?v=163"></script>
-  <script src="js/market-quotes.js?v=163"></script>
-  <script src="js/app.js?v=163"></script>
+  <script src="js/pdf-reader.js?v=164"></script>
+  <script src="js/faturas-data.js?v=164"></script>
+<script src="js/satellite-connectors.js?v=164"></script>
+  <script src="js/sync-engine.js?v=164"></script>
+  <script src="js/market-quotes.js?v=164"></script>
+  <script src="js/app.js?v=164"></script>
 
   <!-- Service Worker para suporte Offline PWA -->
   <script>
@@ -3064,7 +3065,7 @@
           window.location.reload();
         }
       });
-      navigator.serviceWorker.register('sw.js?v=163', { updateViaCache: 'none' }).then(r => r.update()).catch(() => {});
+      navigator.serviceWorker.register('sw.js?v=164', { updateViaCache: 'none' }).then(r => r.update()).catch(() => {});
     }
   </script>
 

@@ -467,13 +467,138 @@ const CalendarEngine = (function () {
     };
   }
 
+  /**
+   * Determina o período financeiro vigente com base no calendário de pagamento do salário USP
+   * (4º dia útil bancário nacional) e nos períodos encerrados manualmente pelo usuário.
+   *
+   * Regras:
+   * 1. Antes do 4º dia útil do mês civil M, o salário de M ainda não caiu -> o período automático é M - 1.
+   *    A partir do 4º dia útil de M (inclusive), o período M - 1 encerra automaticamente e o vigente vira M.
+   * 2. Se o período vigente estiver marcado em `closedPeriods` (ex.: { '2026-12': '2026-12-30' }),
+   *    o período ativo avança para o próximo mês ainda não encerrado.
+   * 3. Limite mínimo da timeline Matrix: Outubro/2026 (2026-10).
+   */
+  function getActiveSalaryPeriod(referenceDate = new Date(), closedPeriods = null) {
+    const ref = (referenceDate instanceof Date && !isNaN(referenceDate.getTime()))
+      ? referenceDate
+      : new Date();
+    const refY = ref.getFullYear();
+    const refM = ref.getMonth() + 1; // 1..12
+    const refD = ref.getDate();
+
+    const curMonthPayday = getSalaryPayday(refY, refM);
+
+    let autoYear = refY;
+    let autoMonthIndex = refM;
+    if (refD < curMonthPayday.day) {
+      autoMonthIndex -= 1;
+      if (autoMonthIndex < 1) {
+        autoMonthIndex = 12;
+        autoYear -= 1;
+      }
+    }
+
+    if (autoYear < 2026 || (autoYear === 2026 && autoMonthIndex < 10)) {
+      autoYear = 2026;
+      autoMonthIndex = 10;
+    }
+
+    const autoKey = `${autoYear}-${String(autoMonthIndex).padStart(2, '0')}`;
+    const closedMap = (closedPeriods && typeof closedPeriods === 'object') ? closedPeriods : {};
+
+    let activeYear = autoYear;
+    let activeMonthIndex = autoMonthIndex;
+    let safety = 0;
+    while (safety < 12) {
+      const key = `${activeYear}-${String(activeMonthIndex).padStart(2, '0')}`;
+      if (!closedMap[key]) break;
+      activeMonthIndex += 1;
+      if (activeMonthIndex > 12) {
+        activeMonthIndex = 1;
+        activeYear += 1;
+      }
+      safety++;
+    }
+
+    const activeKey = `${activeYear}-${String(activeMonthIndex).padStart(2, '0')}`;
+    const activePayday = getSalaryPayday(activeYear, activeMonthIndex);
+    const nextYear = activeMonthIndex === 12 ? activeYear + 1 : activeYear;
+    const nextMonthIndex = activeMonthIndex === 12 ? 1 : activeMonthIndex + 1;
+    const nextPayday = getSalaryPayday(nextYear, nextMonthIndex);
+
+    return {
+      year: String(activeYear),
+      yearNum: activeYear,
+      monthIndex: activeMonthIndex,
+      monthName: MONTH_NAMES[activeMonthIndex - 1],
+      key: activeKey,
+      autoYear: String(autoYear),
+      autoYearNum: autoYear,
+      autoMonthIndex,
+      autoMonthName: MONTH_NAMES[autoMonthIndex - 1],
+      autoKey,
+      isManuallyAdvanced: activeKey !== autoKey,
+      payday: activePayday,
+      nextPayday
+    };
+  }
+
+  /**
+   * Classifica um período específico (ano, mês 1..12) frente ao calendário salarial e encerramentos manuais:
+   * - 'closed_auto': encerrado automaticamente pelo calendário (salário do mês seguinte já caiu)
+   * - 'closed_manual': encerrado manualmente pelo usuário (pode ser reaberto enquanto não virar no calendário)
+   * - 'active': período financeiro vigente atual ("Mês Atual")
+   * - 'future': período futuro ainda não iniciado
+   */
+  function getPeriodStatus(year, monthIndex, referenceDate = new Date(), closedPeriods = null) {
+    const yNum = parseInt(year, 10) || 2026;
+    const mNum = parseInt(monthIndex, 10) || 1;
+    const key = `${yNum}-${String(mNum).padStart(2, '0')}`;
+    const active = getActiveSalaryPeriod(referenceDate, closedPeriods);
+    const closedMap = (closedPeriods && typeof closedPeriods === 'object') ? closedPeriods : {};
+
+    const targetOrd = yNum * 12 + mNum;
+    const autoOrd = active.autoYearNum * 12 + active.autoMonthIndex;
+    const activeOrd = active.yearNum * 12 + active.monthIndex;
+
+    let status = 'future';
+    if (targetOrd < autoOrd) {
+      status = 'closed_auto';
+    } else if (targetOrd < activeOrd || !!closedMap[key]) {
+      status = 'closed_manual';
+    } else if (targetOrd === activeOrd) {
+      status = 'active';
+    }
+
+    const payday = getSalaryPayday(yNum, mNum);
+    const nextYear = mNum === 12 ? yNum + 1 : yNum;
+    const nextMonthIndex = mNum === 12 ? 1 : mNum + 1;
+    const nextPayday = getSalaryPayday(nextYear, nextMonthIndex);
+    const nextMonthName = MONTH_NAMES[nextMonthIndex - 1];
+
+    return {
+      key,
+      status,
+      isClosed: status === 'closed_auto' || status === 'closed_manual',
+      isActive: status === 'active',
+      payday,
+      nextPayday,
+      nextYear: String(nextYear),
+      nextMonthIndex,
+      nextMonthName,
+      activePeriod: active
+    };
+  }
+
   return {
     MONTH_NAMES,
     FIXED_HOLIDAYS,
     getMonthDaysInfo,
     getSalaryPayday,
     getSalaryCycleInfo,
-    calculateCommuteAndVR
+    calculateCommuteAndVR,
+    getActiveSalaryPeriod,
+    getPeriodStatus
   };
 })();
 

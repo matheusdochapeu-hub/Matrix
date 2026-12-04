@@ -216,6 +216,10 @@ const SyncEngine = (function () {
         return Object.keys(sat).length ? sat : undefined;
       })(),
       anos: rawState.anos ? JSON.parse(JSON.stringify(rawState.anos)) : {},
+      // v164: períodos encerrados manualmente pelo usuário (sobrevivem ao round-trip).
+      periodosEncerrados: rawState.periodosEncerrados && typeof rawState.periodosEncerrados === 'object'
+        ? JSON.parse(JSON.stringify(rawState.periodosEncerrados))
+        : {},
       // v143: lápides de itens apagados pelo usuário (sobrevivem ao round-trip).
       deletedItens: rawState.deletedItens && typeof rawState.deletedItens === 'object'
         ? JSON.parse(JSON.stringify(rawState.deletedItens))
@@ -391,6 +395,9 @@ const SyncEngine = (function () {
     // injetado a cada restauração, carimbado com a hora atual e sobrescrevia o retrato real que
     // o scraping tinha acabado de gravar — as faturas de Dez/2026 em diante nunca avançavam.
     if (!cloudState.satellites) cloudState.satellites = {};
+    if (!cloudState.periodosEncerrados || typeof cloudState.periodosEncerrados !== 'object') {
+      cloudState.periodosEncerrados = {};
+    }
     return cloudState;
   }
 

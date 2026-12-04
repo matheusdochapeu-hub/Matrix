@@ -21,16 +21,74 @@ const MatrixApp = (function () {
   let maracajuFreshNestaSessao = false;
   let renderScheduled = false;
   let savingItemFromModal = false;
+  let userNavigatedManually = false;
 
   const MONTH_NAMES = [
     'Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho',
     'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro'
   ];
 
-  // v114: "mês vigente" deixou de ser o literal 2026/Novembro — compara com a data real.
+  // v164: Período financeiro vigente baseado no calendário de salário USP (4º dia útil bancário)
+  // e em encerramentos manuais registrados em state.periodosEncerrados.
+  function getActivePeriodInfo(referenceDate = null) {
+    const state = (typeof MatrixDB !== 'undefined' && MatrixDB.getState) ? MatrixDB.getState() : null;
+    const closedPeriods = (state && state.periodosEncerrados && typeof state.periodosEncerrados === 'object')
+      ? state.periodosEncerrados
+      : {};
+    const ref = referenceDate instanceof Date ? referenceDate : new Date();
+    if (typeof CalendarEngine !== 'undefined' && typeof CalendarEngine.getActiveSalaryPeriod === 'function') {
+      return CalendarEngine.getActiveSalaryPeriod(ref, closedPeriods);
+    }
+    const y = Math.max(2026, ref.getFullYear());
+    const mIdx = (y === 2026 && ref.getMonth() < 9) ? 10 : (ref.getMonth() + 1);
+    return {
+      year: String(y),
+      yearNum: y,
+      monthIndex: mIdx,
+      monthName: MONTH_NAMES[mIdx - 1] || 'Dezembro',
+      key: `${y}-${String(mIdx).padStart(2, '0')}`,
+      autoYear: String(y),
+      autoYearNum: y,
+      autoMonthIndex: mIdx,
+      autoMonthName: MONTH_NAMES[mIdx - 1] || 'Dezembro',
+      autoKey: `${y}-${String(mIdx).padStart(2, '0')}`,
+      isManuallyAdvanced: false,
+      payday: null,
+      nextPayday: null
+    };
+  }
+
+  function getPeriodStatusInfo(ano, mesNome, referenceDate = null) {
+    const state = (typeof MatrixDB !== 'undefined' && MatrixDB.getState) ? MatrixDB.getState() : null;
+    const closedPeriods = (state && state.periodosEncerrados && typeof state.periodosEncerrados === 'object')
+      ? state.periodosEncerrados
+      : {};
+    const ref = referenceDate instanceof Date ? referenceDate : new Date();
+    const yNum = parseInt(ano || currentYear, 10) || 2026;
+    const mIdx = Math.max(1, MONTH_NAMES.indexOf(mesNome || currentMonth) + 1);
+    if (typeof CalendarEngine !== 'undefined' && typeof CalendarEngine.getPeriodStatus === 'function') {
+      return CalendarEngine.getPeriodStatus(yNum, mIdx, ref, closedPeriods);
+    }
+    const active = getActivePeriodInfo(ref);
+    const isAct = (String(yNum) === active.year && MONTH_NAMES[mIdx - 1] === active.monthName);
+    return {
+      key: `${yNum}-${String(mIdx).padStart(2, '0')}`,
+      status: isAct ? 'active' : 'future',
+      isClosed: false,
+      isActive: isAct,
+      payday: null,
+      nextPayday: null,
+      nextYear: String(mIdx === 12 ? yNum + 1 : yNum),
+      nextMonthIndex: mIdx === 12 ? 1 : mIdx + 1,
+      nextMonthName: MONTH_NAMES[mIdx === 12 ? 0 : mIdx],
+      activePeriod: active
+    };
+  }
+
+  // v164: "mês vigente" acompanha o período salarial ativo (4º dia útil + encerramento manual).
   function isMesVigenteReal(ano, mesNome) {
-    const agora = new Date();
-    return String(ano) === String(agora.getFullYear()) && mesNome === MONTH_NAMES[agora.getMonth()];
+    const active = getActivePeriodInfo();
+    return String(ano) === String(active.year) && mesNome === active.monthName;
   }
 
   function formatBRL(val) {
@@ -479,6 +537,18 @@ const MatrixApp = (function () {
       }
     } catch (e) {}
     aplicarOrdemAbas();
+    // v164: inicia diretamente no período salarial vigente (baseado no calendário 4º dia útil + encerramentos manuais)
+    try {
+      const activeInit = getActivePeriodInfo();
+      currentYear = activeInit.year;
+      currentMonth = activeInit.monthName;
+      calSelectedYear = currentYear;
+      calSelectedMonth = currentMonth;
+      const allYearsInit = MatrixDB.getAllYears();
+      if (!allYearsInit.includes(currentYear)) {
+        MatrixDB.createYear(currentYear, allYearsInit[allYearsInit.length - 1] || '2027');
+      }
+    } catch (e) {}
     populateYearSelector();
     setupEventListeners();
     updateInstallButtonVisibility();
@@ -524,7 +594,18 @@ const MatrixApp = (function () {
             if (typeof MarketQuotes !== 'undefined' && typeof MarketQuotes.aplicarCacheNoEstado === 'function') {
               MarketQuotes.aplicarCacheNoEstado('fechamento');
             }
+            // v164: se outro dispositivo encerrou o período na nuvem e o usuário ainda não navegou, acompanha o período ativo
+            if (!userNavigatedManually) {
+              const cloudActive = getActivePeriodInfo();
+              if (currentYear !== cloudActive.year || currentMonth !== cloudActive.monthName) {
+                currentYear = cloudActive.year;
+                currentMonth = cloudActive.monthName;
+                calSelectedYear = currentYear;
+                calSelectedMonth = currentMonth;
+              }
+            }
             populateYearSelector();
+            updateMonthDisplay();
             scheduleRenderAll();
           } else if (res.success && !res.data) {
             // Planilha conectada porém vazia: grava o primeiro backup automaticamente
@@ -1763,17 +1844,13 @@ const MatrixApp = (function () {
     document.getElementById('prevMonthBtn').addEventListener('click', () => changeMonth(-1));
     document.getElementById('nextMonthBtn').addEventListener('click', () => changeMonth(1));
 
-    const todayBtn = document.getElementById('btnCurrentMonth');
-    if (todayBtn) {
-      todayBtn.addEventListener('click', goToCurrentRealMonth);
-    }
-
     // Year selection
     const yearSelect = document.getElementById('yearSelect');
     if (yearSelect) {
       yearSelect.addEventListener('change', (e) => {
         const val = e.target.value;
         if (parseInt(val, 10) < 2025) return;
+        userNavigatedManually = true;
         currentYear = val;
         calSelectedYear = currentYear;
         const allYears = MatrixDB.getAllYears();
@@ -1848,6 +1925,7 @@ const MatrixApp = (function () {
       // Limite temporal mínimo estrito: Outubro/2026
       return;
     }
+    userNavigatedManually = true;
     let idx = MONTH_NAMES.indexOf(currentMonth);
     idx += direction;
     if (idx < 0) {
@@ -1877,13 +1955,9 @@ const MatrixApp = (function () {
   }
 
   function goToCurrentRealMonth() {
-    const now = new Date();
-    const realYear = String(now.getFullYear());
-    const realMonth = MONTH_NAMES[now.getMonth()] || 'Novembro';
-    const targetY = parseInt(realYear, 10) < 2026 ? '2026' : realYear;
-
-    currentYear = targetY;
-    currentMonth = (targetY === '2026' && MONTH_NAMES.indexOf(realMonth) < 9) ? 'Outubro' : realMonth;
+    const active = getActivePeriodInfo();
+    currentYear = active.year;
+    currentMonth = active.monthName;
     calSelectedYear = currentYear;
     calSelectedMonth = currentMonth;
 
@@ -1895,6 +1969,124 @@ const MatrixApp = (function () {
     populateYearSelector();
     updateMonthDisplay();
     renderAll();
+  }
+
+  function updatePeriodStatusUI() {
+    const btn = document.getElementById('btnClosePeriod');
+    const subEl = document.getElementById('topPeriodCycleSubtitle');
+    const info = getPeriodStatusInfo(currentYear, currentMonth);
+
+    const nextPayStr = info.nextPayday
+      ? `${info.nextPayday.formatted}/${info.nextPayday.year}`
+      : '';
+    const curPayStr = info.payday
+      ? `${info.payday.formatted}/${info.payday.year}`
+      : '';
+
+    let cycleLabel = '';
+    if (typeof CalendarEngine !== 'undefined' && typeof CalendarEngine.getSalaryCycleInfo === 'function') {
+      try {
+        const state = MatrixDB.getState();
+        const mIdx = MONTH_NAMES.indexOf(currentMonth) + 1;
+        const cInfo = CalendarEngine.getSalaryCycleInfo(parseInt(currentYear, 10) || 2026, mIdx, state ? state.calendarioCustom : []);
+        if (cInfo && cInfo.cycleRangeLabel) cycleLabel = cInfo.cycleRangeLabel;
+      } catch (e) {}
+    }
+
+    if (btn) {
+      btn.classList.remove('is-active-period', 'is-closed-manual', 'is-closed-auto');
+      if (info.status === 'active') {
+        btn.style.display = 'inline-flex';
+        btn.classList.add('is-active-period');
+        btn.textContent = '🔒 Encerrar Mês';
+        btn.title = `Encerrar ${currentMonth}/${currentYear} agora e avançar o Mês Atual para ${info.nextMonthName}/${info.nextYear}` +
+          (nextPayStr ? ` (virada automática pelo calendário em ${nextPayStr})` : '');
+      } else if (info.status === 'closed_manual') {
+        btn.style.display = 'inline-flex';
+        btn.classList.add('is-closed-manual');
+        btn.textContent = '🔓 Reabrir Mês';
+        btn.title = `${currentMonth}/${currentYear} foi encerrado manualmente. Clique para reabrir este período como Mês Atual.`;
+      } else if (info.status === 'closed_auto') {
+        btn.style.display = 'inline-flex';
+        btn.classList.add('is-closed-auto');
+        btn.textContent = '✅ Encerrado';
+        btn.title = nextPayStr
+          ? `Período encerrado automaticamente pelo calendário quando o salário de ${info.nextMonthName} caiu em ${nextPayStr}.`
+          : `Período já encerrado pelo calendário salarial.`;
+      } else {
+        btn.style.display = 'none';
+      }
+    }
+
+    if (subEl) {
+      if (info.status === 'active') {
+        const parteCiclo = cycleLabel ? `Ciclo salarial ${cycleLabel}` : `Período vigente`;
+        const parteVirada = nextPayStr ? ` • Virada automática em ${nextPayStr} (salário ${info.nextMonthName})` : '';
+        subEl.textContent = `Fluxo unificado Matheus + Scarlet • ${parteCiclo}${parteVirada}`;
+      } else if (info.status === 'closed_auto') {
+        const parteCiclo = cycleLabel ? `Ciclo ${cycleLabel}` : `Período encerrado`;
+        const parteVirada = nextPayStr ? ` (salário de ${info.nextMonthName} caiu em ${nextPayStr})` : '';
+        subEl.textContent = `${parteCiclo} • Encerrado automaticamente${parteVirada}`;
+      } else if (info.status === 'closed_manual') {
+        subEl.textContent = `Período encerrado manualmente • Histórico mantido livre para consulta e edição`;
+      } else {
+        const parteInicio = curPayStr ? `Início previsto no salário em ${curPayStr}` : `Período futuro`;
+        subEl.textContent = `Planejamento futuro • ${parteInicio}`;
+      }
+    }
+  }
+
+  function toggleEncerrarPeriodoAtual() {
+    const info = getPeriodStatusInfo(currentYear, currentMonth);
+    if (info.status === 'closed_auto') {
+      return;
+    }
+    if (info.status === 'future') {
+      return;
+    }
+
+    const state = MatrixDB.getState();
+    if (!state.periodosEncerrados || typeof state.periodosEncerrados !== 'object') {
+      state.periodosEncerrados = {};
+    }
+
+    if (info.status === 'active') {
+      const msg = `Encerrar o período de ${currentMonth} / ${currentYear} agora?\n\n` +
+        `• O botão "Mês Atual" passará a apontar para ${info.nextMonthName} / ${info.nextYear}.\n` +
+        `• Todos os lançamentos de ${currentMonth} continuam salvos e editáveis.\n` +
+        `• Você pode reabrir este mês quando quiser antes da próxima virada de salário.`;
+      if (typeof confirm === 'function' && !confirm(msg)) return;
+
+      state.periodosEncerrados[info.key] = new Date().toISOString().slice(0, 10);
+      MatrixDB.saveState(state, 'close_period');
+
+      currentYear = info.nextYear;
+      currentMonth = info.nextMonthName;
+      calSelectedYear = currentYear;
+      calSelectedMonth = currentMonth;
+      userNavigatedManually = false;
+
+      const allYears = MatrixDB.getAllYears();
+      if (!allYears.includes(currentYear)) {
+        MatrixDB.createYear(currentYear, allYears[allYears.length - 1] || '2027');
+      }
+
+      populateYearSelector();
+      updateMonthDisplay();
+      renderAll();
+      return;
+    }
+
+    if (info.status === 'closed_manual') {
+      const msg = `Reabrir o período de ${currentMonth} / ${currentYear} como Mês Atual?`;
+      if (typeof confirm === 'function' && !confirm(msg)) return;
+
+      delete state.periodosEncerrados[info.key];
+      MatrixDB.saveState(state, 'reopen_period');
+
+      updateMonthDisplay();
+      renderAll();
+    }
   }
 
   function updateMonthDisplay() {
@@ -1911,18 +2103,18 @@ const MatrixApp = (function () {
       prevBtn.title = isAtMinTimeline ? 'Timeline inicia em Outubro/2026' : 'Mês anterior';
     }
 
-    // Atualizar estado e destaque visual do botão "Mês Atual"
+    // Atualizar estado e destaque visual do botão "Mês Atual" baseado no ciclo salarial
     const todayBtn = document.getElementById('btnCurrentMonth');
     if (todayBtn) {
-      const now = new Date();
-      const realY = String(now.getFullYear());
-      const realM = MONTH_NAMES[now.getMonth()] || 'Novembro';
-      const isAlreadyOnCurrent = (String(currentYear) === realY && currentMonth === realM);
+      const active = getActivePeriodInfo();
+      const isAlreadyOnCurrent = (String(currentYear) === active.year && currentMonth === active.monthName);
       todayBtn.classList.toggle('is-current-month', isAlreadyOnCurrent);
-      todayBtn.title = isAlreadyOnCurrent 
-        ? 'Você já está no mês atual' 
-        : `Voltar diretamente para ${realM} / ${realY}`;
+      todayBtn.title = isAlreadyOnCurrent
+        ? `Você já está no período vigente (${active.monthName} / ${active.year})`
+        : `Voltar diretamente para ${active.monthName} / ${active.year}`;
     }
+
+    updatePeriodStatusUI();
   }
 
   function scheduleRenderAll() {
@@ -1985,6 +2177,12 @@ const MatrixApp = (function () {
     const cardsHtml = monthsSequence.map(m => {
       const monthData = MatrixDB.getMonth(m.ano, m.mes);
       const isCurrent = (m.ano === currentYear && m.mes === currentMonth);
+      const pStatus = getPeriodStatusInfo(m.ano, m.mes);
+      const horizonPeriodTag = pStatus.isClosed
+        ? '<span style="font-size:8.5px;color:var(--text-dim);border:1px solid rgba(255,255,255,0.12);border-radius:8px;padding:1px 5px;margin-left:4px;font-weight:600;">✅ Encerrado</span>'
+        : (pStatus.isActive
+          ? '<span style="font-size:8.5px;color:var(--matrix-green);border:1px solid rgba(0,255,102,0.35);background:rgba(0,255,102,0.08);border-radius:8px;padding:1px 5px;margin-left:4px;font-weight:700;">● Vigente</span>'
+          : '');
 
       // 1. Rendas Matheus (Salário USP/MPSP + Renda Extra / Outros exclusivamente do Matheus)
       const salMatheus = getSalarioLiquidoMes(m.ano, m.mes);
@@ -2053,7 +2251,7 @@ const MatrixApp = (function () {
         <div class="month-horizon-card ${isCurrent ? 'active-month' : ''}" onclick="MatrixApp.navegarParaMes('${m.ano}', '${m.mes}')" title="Clique para abrir e gerenciar ${m.mes}/${m.ano}">
           <div>
             <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
-              <div class="horizon-month-name">📅 ${m.mes} / ${m.ano}</div>
+              <div class="horizon-month-name">📅 ${m.mes} / ${m.ano}${horizonPeriodTag}</div>
               <button type="button" class="btn-matrix" style="font-size:9.5px;padding:2px 6px;margin-right:${isCurrent ? '75px' : '0'};" onclick="event.stopPropagation();MatrixApp.openEditSaldosModal('${m.ano}', '${m.mes}')" title="Editar saldos e rendas de ${m.mes}/${m.ano}">✏️ Saldos</button>
             </div>
             
@@ -6653,6 +6851,7 @@ function onModalCategoriaChange(catVal) {
 
   // Navegar diretamente para o mês selecionado no Fluxo de Caixa
   function navegarParaMes(ano, mes) {
+    userNavigatedManually = true;
     let targetY = String(ano);
     let targetM = String(mes);
     if (targetY < '2026' || (targetY === '2026' && MONTH_NAMES.indexOf(targetM) < 9)) {
@@ -7320,13 +7519,9 @@ function onModalCategoriaChange(catVal) {
   }
 
   function resetCalendarToCurrent() {
-    const now = new Date();
-    const realYear = String(now.getFullYear());
-    const realMonth = MONTH_NAMES[now.getMonth()] || 'Novembro';
-    const targetY = parseInt(realYear, 10) < 2026 ? '2026' : realYear;
-
-    currentYear = targetY;
-    currentMonth = (targetY === '2026' && MONTH_NAMES.indexOf(realMonth) < 9) ? 'Outubro' : realMonth;
+    const active = getActivePeriodInfo();
+    currentYear = active.year;
+    currentMonth = active.monthName;
     calSelectedYear = currentYear;
     calSelectedMonth = currentMonth;
     updateMonthDisplay();
@@ -11629,6 +11824,9 @@ Considerando as taxas de mercado atuais (**IPCA + 6,0% a.a.** e **IPCA + 6,5% a.
     init,
     changeMonth,
     goToCurrentRealMonth,
+    getActivePeriodInfo,
+    getPeriodStatusInfo,
+    toggleEncerrarPeriodoAtual,
     promptAddNewYear,
     populateYearSelector,
     togglePaid,
