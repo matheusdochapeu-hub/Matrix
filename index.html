@@ -16,7 +16,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
   
-  <link rel="stylesheet" href="css/matrix.css?v=170">
+  <link rel="stylesheet" href="css/matrix.css?v=171">
 <link rel="stylesheet" href="nexo-theme.css">
 </head>
 <body>
@@ -576,26 +576,6 @@
         </table>
       </div>
 
-      <!-- Revisão Anual de Gastos & Consolidado do Casal (automatizado para Dezembro) -->
-      <div id="revisaoAnualDezembroBox" class="matrix-box" style="display:none; border-color:var(--matrix-green); background:linear-gradient(180deg, rgba(5,8,7,0.98), rgba(9,22,14,0.95));">
-        <div class="box-header" style="flex-wrap:wrap;gap:10px;">
-          <div>
-            <h2 style="color:var(--matrix-green);display:flex;align-items:center;gap:8px;">
-              <span>🎄 Consolidado do Ano & Retrospectiva Executiva (<span id="revisaoAnoLabel">2026</span>)</span>
-            </h2>
-            <p style="font-size:11px;color:var(--text-muted);margin-top:2px;">
-              Consolidado do casal (Matheus & Scarlet), base de cálculo real por meses lançados, ranking Top 10 e auditoria de assinaturas.
-            </p>
-          </div>
-          <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
-            <button class="btn-matrix primary" onclick="MatrixApp.exportarRelatorioDezembro()">📄 Exportar Relatório Anual (PDF / Impressão)</button>
-          </div>
-        </div>
-
-        <!-- Conteúdo dinâmico da revisão de dezembro -->
-        <div id="revisaoAnualDezembroConteudo"></div>
-      </div>
-
       <div class="fluxo-columns">
         <!-- Coluna: Gastos Fixos -->
         <div class="matrix-box">
@@ -856,6 +836,26 @@
             💡 <strong>Espaço Exclusivo da Scarlet:</strong> Despesas pessoais recorrentes ou avulsas (como psicóloga e investimentos) que saem diretamente dos ganhos dela (Atendimentos/Extras), sem impactar as contas correntes do Matheus.
           </div>
         </div>
+      </div>
+
+      <!-- Revisão Anual de Gastos & Consolidado do Casal (automatizado para Dezembro — exibido ao final do fluxo) -->
+      <div id="revisaoAnualDezembroBox" class="matrix-box" style="display:none; border-color:var(--matrix-green); background:linear-gradient(180deg, rgba(5,8,7,0.98), rgba(9,22,14,0.95));">
+        <div class="box-header" style="flex-wrap:wrap;gap:10px;">
+          <div>
+            <h2 style="color:var(--matrix-green);display:flex;align-items:center;gap:8px;">
+              <span>🎄 Consolidado do Ano & Retrospectiva Executiva (<span id="revisaoAnoLabel">2026</span>)</span>
+            </h2>
+            <p style="font-size:11px;color:var(--text-muted);margin-top:2px;">
+              Consolidado do casal (Matheus & Scarlet), base de cálculo real por meses lançados, ranking Top 10 e auditoria de assinaturas.
+            </p>
+          </div>
+          <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+            <button class="btn-matrix primary" onclick="MatrixApp.exportarRelatorioDezembro()">📄 Exportar Relatório Anual (PDF / Impressão)</button>
+          </div>
+        </div>
+
+        <!-- Conteúdo dinâmico da revisão de dezembro -->
+        <div id="revisaoAnualDezembroConteudo"></div>
       </div>
     </main>
 
@@ -3074,28 +3074,28 @@
   </div>
 
   <!-- SCRIPTS -->
-  <script src="js/seed-data.js?v=170"></script>
-  <script src="js/matrix-rain.js?v=170"></script>
-  <script src="js/db.js?v=170"></script>
-  <script src="js/calendar-engine.js?v=170"></script>
-  <script src="js/amortization-engine.js?v=170"></script>
-  <script src="js/scenario-simulator.js?v=170"></script>
-  <script src="js/vendor/pdf.min.js?v=170"></script>
+  <script src="js/seed-data.js?v=171"></script>
+  <script src="js/matrix-rain.js?v=171"></script>
+  <script src="js/db.js?v=171"></script>
+  <script src="js/calendar-engine.js?v=171"></script>
+  <script src="js/amortization-engine.js?v=171"></script>
+  <script src="js/scenario-simulator.js?v=171"></script>
+  <script src="js/vendor/pdf.min.js?v=171"></script>
   <script>
     if (window.pdfjsLib && window.pdfjsLib.GlobalWorkerOptions) {
       try {
-        window.pdfjsLib.GlobalWorkerOptions.workerSrc = new URL('js/vendor/pdf.worker.min.js?v=170', window.location.href).href;
+        window.pdfjsLib.GlobalWorkerOptions.workerSrc = new URL('js/vendor/pdf.worker.min.js?v=171', window.location.href).href;
       } catch (e) {
-        window.pdfjsLib.GlobalWorkerOptions.workerSrc = './js/vendor/pdf.worker.min.js?v=170';
+        window.pdfjsLib.GlobalWorkerOptions.workerSrc = './js/vendor/pdf.worker.min.js?v=171';
       }
     }
   </script>
-  <script src="js/pdf-reader.js?v=170"></script>
-  <script src="js/faturas-data.js?v=170"></script>
-<script src="js/satellite-connectors.js?v=170"></script>
-  <script src="js/sync-engine.js?v=170"></script>
-  <script src="js/market-quotes.js?v=170"></script>
-  <script src="js/app.js?v=170"></script>
+  <script src="js/pdf-reader.js?v=171"></script>
+  <script src="js/faturas-data.js?v=171"></script>
+<script src="js/satellite-connectors.js?v=171"></script>
+  <script src="js/sync-engine.js?v=171"></script>
+  <script src="js/market-quotes.js?v=171"></script>
+  <script src="js/app.js?v=171"></script>
 
   <!-- Service Worker para suporte Offline PWA -->
   <script>
@@ -3107,7 +3107,7 @@
           window.location.reload();
         }
       });
-      navigator.serviceWorker.register('sw.js?v=170', { updateViaCache: 'none' }).then(r => r.update()).catch(() => {});
+      navigator.serviceWorker.register('sw.js?v=171', { updateViaCache: 'none' }).then(r => r.update()).catch(() => {});
     }
   </script>
 

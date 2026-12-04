@@ -132,3 +132,21 @@ test('Manifest: todos os ícones existem e há um maskable', () => {
   assert.ok(maskable.length >= 1, 'O manifest precisa de ao menos um ícone com purpose "maskable" (Android recorta o ícone).');
 });
 
+test('HTML: relatórios anuais de Dezembro aparecem no final do fluxo, após os lançamentos', () => {
+  const fluxoStart = html.indexOf('id="tab-fluxo"');
+  const fluxoEnd = html.indexOf('</main>', fluxoStart);
+  assert.ok(fluxoStart >= 0 && fluxoEnd > fluxoStart, 'A aba tab-fluxo deve existir no index.html.');
+
+  const fluxoHtml = html.slice(fluxoStart, fluxoEnd);
+  const posFluxoCols = fluxoHtml.indexOf('class="fluxo-columns"');
+  const posScarletEnd = fluxoHtml.indexOf('id="scarletGastosTableBody"');
+  const posDezembroBox = fluxoHtml.indexOf('id="revisaoAnualDezembroBox"');
+
+  assert.ok(posFluxoCols >= 0, 'O bloco .fluxo-columns deve existir em tab-fluxo.');
+  assert.ok(posScarletEnd > posFluxoCols, 'As tabelas de lançamentos devem estar dentro de .fluxo-columns.');
+  assert.ok(
+    posDezembroBox > posScarletEnd,
+    'O bloco #revisaoAnualDezembroBox deve ficar ao final da aba tab-fluxo, após os lançamentos de fluxo.'
+  );
+});
+
