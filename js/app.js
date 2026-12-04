@@ -1165,8 +1165,18 @@ const MatrixApp = (function () {
     const consumedPaid = caronasDiarios.filter(d => d.pago).reduce((acc, d) => acc + (parseFloat(d.valor) || 0), 0);
 
     // Saldo restante pendente da provisão
+    // v165: em períodos já encerrados (ex.: mês anterior após virada do salário), a provisão não
+    // consumida NÃO fica pendurada como "a pagar" — vale estritamente o gasto real em Gastos Diários.
+    const isPeriodClosed = (() => {
+      try {
+        return !!(getPeriodStatusInfo(yearStr, monthName).isClosed);
+      } catch (e) {
+        return false;
+      }
+    })();
+
     let remaining = 0;
-    if (!fixoIsPago) {
+    if (!fixoIsPago && !isPeriodClosed) {
       remaining = Math.max(0, provision - consumed);
     }
 
@@ -1174,6 +1184,7 @@ const MatrixApp = (function () {
       caronaFixo,
       provision,
       fixoIsPago,
+      isPeriodClosed,
       consumed,
       consumedPaid,
       remaining,
@@ -1296,14 +1307,21 @@ const MatrixApp = (function () {
     // Contas próprias pagas vs pendentes (exclui gastos da Scarlet e transferências para Scarlet)
     const somaPropriaPaga = (lista) => (lista || [])
       .filter(it => !isGastoDaScarlet(it) && !isTransferenciaParaScarlet(it) && !isConsignadoFolhaJaDescontado(it, ano, mes) && it.pago === true)
-      .reduce((acc, it) => acc + num(it.valor), 0);
+      .reduce((acc, it) => {
+        if (isCaronaItem(it) && caronaSumm.consumed > 0) {
+          // v165: quando há caronas lançadas em Gastos Diários, evita duplicidade com o fixo marcado como pago.
+          // Em mês encerrado vale estritamente o valor gasto nos diários; em mês aberto, só eventual excedente da provisão.
+          return acc + (caronaSumm.isPeriodClosed ? 0 : Math.max(0, caronaSumm.provision - caronaSumm.consumed));
+        }
+        return acc + num(it.valor);
+      }, 0);
 
     const somaPropriaPendente = (lista) => (lista || [])
       .filter(it => !isGastoDaScarlet(it) && !isTransferenciaParaScarlet(it) && !isConsignadoFolhaJaDescontado(it, ano, mes) && it.pago !== true)
       .reduce((acc, it) => {
         if (isCaronaItem(it)) {
           // Opção 1: Provisão com Consumo Automático
-          // Abate o que já foi consumido pelos lançamentos diários de carona
+          // Em mês aberto abate o que já foi consumido nos diários; em mês encerrado remaining = 0 (vale o gasto real em diários).
           return acc + caronaSumm.remaining;
         }
         return acc + num(it.valor);
@@ -1317,7 +1335,7 @@ const MatrixApp = (function () {
     const outrosPendente = somaPropriaPendente(monthData.outros);
     const outrosTotal = outrosPago + outrosPendente;
 
-    const diarios = (monthData.diarios || [])
+    const diariosPropriosList = (monthData.diarios || [])
       .filter(d => {
         if (!d || d.jaAlocadoVariavel) return false;
         const tit = (d.titular || '').toLowerCase();
@@ -1326,8 +1344,15 @@ const MatrixApp = (function () {
         if (cta === 'cartao_va' || cta === 'va' || cta === 'cartao_vr' || cta === 'vr') return false;
         if (isTransferenciaParaScarlet(d)) return false; // Deduzida separadamente como repasse para Scarlet
         return true;
-      })
+      });
+    // v165: separa gastos diários pagos e pendentes para que tanto "Líquido hoje" quanto "Fechamento do mês" sejam exatos.
+    const diariosPago = diariosPropriosList
+      .filter(d => d.pago === true)
       .reduce((acc, d) => acc + num(d.valor), 0);
+    const diariosPendente = diariosPropriosList
+      .filter(d => d.pago !== true)
+      .reduce((acc, d) => acc + num(d.valor), 0);
+    const diarios = diariosPago + diariosPendente;
     const contasInicio = (mes === 'Janeiro' && monthData.totais && monthData.totais['Contas Inicio Ano'])
       ? num(monthData.totais['Contas Inicio Ano']) : 0;
 
@@ -1340,8 +1365,8 @@ const MatrixApp = (function () {
     const transfPaga = transfItems.filter(it => it.pago === true).reduce((acc, it) => acc + num(it.valor), 0);
     const transfPendente = transfItems.filter(it => it.pago !== true).reduce((acc, it) => acc + num(it.valor), 0);
 
-    const gastosPropriosPago = fixosPago + outrosPago + diarios + contasInicio;
-    const gastosPropriosPendente = fixosPendente + outrosPendente;
+    const gastosPropriosPago = fixosPago + outrosPago + diariosPago + contasInicio;
+    const gastosPropriosPendente = fixosPendente + outrosPendente + diariosPendente;
     const gastosPropriosTotal = fixosTotal + outrosTotal + diarios + contasInicio;
 
     const totalGastosPago = gastosPropriosPago + transfPaga;
@@ -1369,6 +1394,8 @@ const MatrixApp = (function () {
       outrosPago,
       outrosPendente,
       diarios,
+      diariosPago,
+      diariosPendente,
       contasInicio,
       gastosProprios: gastosPropriosTotal,
       gastosPropriosPago,
@@ -1380,7 +1407,8 @@ const MatrixApp = (function () {
       totalGastosPago,
       totalGastosPendente,
       sobra,
-      sobraPrevista
+      sobraPrevista,
+      isPeriodClosed: caronaSumm.isPeriodClosed
     };
   }
 
@@ -2603,20 +2631,20 @@ const MatrixApp = (function () {
     if (ganhosFooterTotalEl) ganhosFooterTotalEl.textContent = formatBRL(ganhosComBeneficiosTotal);
 
     // 4. Card 2: Gastos Totais (Dois Cálculos: Sem Nubank e Com Nubank)
+    // Obter dados consolidados da sobra e gastos do Matheus (fonte única para Cards 2 e 3)
+    const calcM = calcSobraMatheus(currentYear, currentMonth);
+
     const eqFixosEl = document.getElementById('topEqFixos');
-    if (eqFixosEl) eqFixosEl.textContent = formatBRL(fixos);
+    if (eqFixosEl) eqFixosEl.textContent = formatBRL(calcM.fixos);
 
     const eqOutrosEl = document.getElementById('topEqOutros');
-    if (eqOutrosEl) eqOutrosEl.textContent = formatBRL(outros);
+    if (eqOutrosEl) eqOutrosEl.textContent = formatBRL(calcM.outros + calcM.transf);
 
     const eqDiariosEl = document.getElementById('topEqDiarios');
-    if (eqDiariosEl) eqDiariosEl.textContent = formatBRL(diarios);
+    if (eqDiariosEl) eqDiariosEl.textContent = formatBRL(calcM.diarios);
 
     const eqNubankEl = document.getElementById('topEqNubank');
     if (eqNubankEl) eqNubankEl.textContent = formatBRL(faturaNubank);
-
-    // Obter dados consolidados da sobra e gastos do Matheus
-    const calcM = calcSobraMatheus(currentYear, currentMonth);
 
     // Cálculo 1: Fixos + Variáveis + Diários (+ Início de Ano se houver)
     const gastosTotaisEl = document.getElementById('topGastosTotaisVal');
@@ -2713,11 +2741,22 @@ const MatrixApp = (function () {
     }
 
     const topMatheusGastosEl = document.getElementById('topMatheusGastosVal');
+    const gastosSemDiariosMatheus = calcM.fixos + calcM.outros + calcM.transf + calcM.contasInicio;
+    const gastosSemDiariosPendente = calcM.fixosPendente + calcM.outrosPendente + calcM.transfPendente;
     if (topMatheusGastosEl) {
-      if (gastosTotaisMatheusPendente > 0) {
-        topMatheusGastosEl.innerHTML = `<span style="color:var(--rose);">- ${formatBRL(gastosTotaisMatheus)}</span> <span style="font-size:9.5px;color:var(--text-muted);">(⏳ ${formatBRL(gastosTotaisMatheusPendente)} a pagar)</span>`;
+      if (gastosSemDiariosPendente > 0) {
+        topMatheusGastosEl.innerHTML = `<span style="color:var(--rose);">- ${formatBRL(gastosSemDiariosMatheus)}</span> <span style="font-size:9.5px;color:var(--text-muted);">(⏳ ${formatBRL(gastosSemDiariosPendente)} a pagar)</span>`;
       } else {
-        topMatheusGastosEl.textContent = `- ${formatBRL(gastosTotaisMatheus)}`;
+        topMatheusGastosEl.textContent = `- ${formatBRL(gastosSemDiariosMatheus)}`;
+      }
+    }
+
+    const topMatheusDiariosEl = document.getElementById('topMatheusDiariosVal');
+    if (topMatheusDiariosEl) {
+      if (calcM.diariosPendente > 0) {
+        topMatheusDiariosEl.innerHTML = `<span style="color:var(--cyan);">- ${formatBRL(calcM.diarios)}</span> <span style="font-size:9.5px;color:var(--text-muted);">(⏳ ${formatBRL(calcM.diariosPendente)} pend.)</span>`;
+      } else {
+        topMatheusDiariosEl.textContent = `- ${formatBRL(calcM.diarios)}`;
       }
     }
 
@@ -3120,6 +3159,8 @@ const MatrixApp = (function () {
       const outrosMatheusPago = calcM.outrosPago;
       const outrosMatheusPendente = calcM.outrosPendente;
       const diariosMatheusTot = calcM.diarios;
+      const diariosMatheusPago = calcM.diariosPago;
+      const diariosMatheusPendente = calcM.diariosPendente;
       const contasInicioVal = calcM.contasInicio;
       const transfScarletTot = calcM.transf;
       const transfScarletPago = calcM.transfPaga;
@@ -3161,8 +3202,12 @@ const MatrixApp = (function () {
               <span>- ${formatBRL(fixosMatheusTot)} ${fixosMatheusPendente > 0 ? `<span style="font-size:10px;color:var(--text-muted);">(⏳ ${formatBRL(fixosMatheusPendente)} pendente • ${formatBRL(fixosMatheusPago)} pago)</span>` : ''}</span>
             </div>
             <div style="display:flex;justify-content:space-between;">
-              <span style="color:var(--rose);">(-) Gastos Variáveis & Diários Totais:</span>
-              <span>- ${formatBRL(outrosMatheusTot + diariosMatheusTot)} ${outrosMatheusPendente > 0 ? `<span style="font-size:10px;color:var(--text-muted);">(⏳ ${formatBRL(outrosMatheusPendente)} pendente • ${formatBRL(outrosMatheusPago + diariosMatheusTot)} pago)</span>` : ''}</span>
+              <span style="color:var(--rose);">(-) Gastos Variáveis (Outros):</span>
+              <span>- ${formatBRL(outrosMatheusTot)} ${outrosMatheusPendente > 0 ? `<span style="font-size:10px;color:var(--text-muted);">(⏳ ${formatBRL(outrosMatheusPendente)} pendente • ${formatBRL(outrosMatheusPago)} pago)</span>` : ''}</span>
+            </div>
+            <div style="display:flex;justify-content:space-between;">
+              <span style="color:var(--cyan);">(-) Gastos Diários (Avulsos):</span>
+              <span style="color:var(--cyan);">- ${formatBRL(diariosMatheusTot)} ${diariosMatheusPendente > 0 ? `<span style="font-size:10px;color:var(--text-muted);">(⏳ ${formatBRL(diariosMatheusPendente)} pendente • ${formatBRL(diariosMatheusPago)} pago)</span>` : ''}</span>
             </div>
             ${contasInicioVal > 0 ? `
             <div style="display:flex;justify-content:space-between;">
@@ -3191,7 +3236,9 @@ const MatrixApp = (function () {
           </div>
 
           <div style="background:rgba(0,255,65,0.05);border:1px solid var(--border-glow);border-radius:var(--radius-sm);padding:10px 12px;margin-bottom:12px;font-size:11px;color:var(--text-bright);line-height:1.5;">
-            💡 <strong>Planejamento com Lançamentos Pendentes:</strong> Os resultados apresentados consideram todos os compromissos cadastrados no mês (pagos + pendentes), garantindo que contas futuras programadas não fiquem de fora do cálculo da sua sobra.
+            ${calcM.isPeriodClosed
+              ? '✅ <strong>Fechamento Real do Mês Encerrado:</strong> O saldo considera estritamente os valores efetivamente gastos (Fixos, Variáveis, Transferências e todos os Gastos Diários do mês), sem cobrar saldo residual de provisões não consumidas.'
+              : '💡 <strong>Planejamento com Lançamentos Pendentes:</strong> Os resultados apresentados consideram todos os compromissos cadastrados no mês (Fixos, Variáveis, Gastos Diários pagos/pendentes e provisões ativas), garantindo visão real da sua sobra.'}
           </div>
         </div>
       `;
@@ -4762,11 +4809,14 @@ ${avisoPendente}
       const val = parseFloat(f.valor) || 0;
       if (isCarona) {
         if (f.pago) {
-          pagosFixos += val;
-          totalFixos += val;
+          const valEfetivo = caronaSummary.consumed > 0
+            ? (caronaSummary.isPeriodClosed ? 0 : Math.max(0, caronaSummary.provision - caronaSummary.consumed))
+            : val;
+          pagosFixos += valEfetivo;
+          totalFixos += valEfetivo;
         } else {
           // Opção 1: Provisão com Consumo Automático
-          // O saldo pendente da provisão é abatido pelas caronas já lançadas nos diários
+          // O saldo pendente da provisão é abatido pelas caronas já lançadas nos diários (e zera ao encerrar o mês)
           pendentesFixos += caronaSummary.remaining;
           totalFixos += caronaSummary.remaining;
         }
@@ -4875,7 +4925,7 @@ ${avisoPendente}
           const jaRetidoNoHolerite = isConsignadoFolhaJaDescontado(f, currentYear, currentMonth);
           const curCommute = isCarona ? CalendarEngine.calculateCommuteAndVR(parseInt(currentYear, 10), MONTH_NAMES.indexOf(currentMonth) + 1, MatrixDB.getState().calendarioCustom) : null;
           const cycleInfo = curCommute ? curCommute.salaryCycle : null;
-          const isProvisaoConsumida = isCarona && !f.pago && caronaSummary.consumed > 0 && caronaSummary.remaining === 0;
+          const isProvisaoConsumida = isCarona && !f.pago && caronaSummary.remaining === 0 && (caronaSummary.consumed > 0 || caronaSummary.isPeriodClosed);
 
           return `
           <tr class="${(f.pago || jaRetidoNoHolerite || isProvisaoConsumida) ? 'paid' : ''}">
