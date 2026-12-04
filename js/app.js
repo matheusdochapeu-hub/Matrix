@@ -974,6 +974,78 @@ const MatrixApp = (function () {
     return `<span class="cat-pill" style="color:${cor};border-color:${borda};background:${bg};font-size:9px;" title="${prefix} ${fmt}">📅 ${fmt}</span>`;
   }
 
+  function renderRecorrenciaBadge(item) {
+    if (!item || !item.recorrente) return '';
+    const fim = String(item.recorrenciaFim || '').trim();
+    if (/^\d{4}-\d{2}$/.test(fim)) {
+      const [y, m] = fim.split('-');
+      return `<span class="cat-pill" style="color:var(--amber);border-color:rgba(245,158,11,0.4);background:rgba(245,158,11,0.08);font-size:9px;" title="Cobrança recorrente mensal até ${m}/${y}">🔁 Até ${m}/${y}</span>`;
+    }
+    return `<span class="cat-pill" style="color:var(--matrix-green);border-color:rgba(0,255,102,0.38);background:rgba(0,255,102,0.08);font-size:9px;" title="Cobrança recorrente mensal contínua (sem data para acabar)">🔁 Recorrente</span>`;
+  }
+
+  function buildDateForMonth(baseDateStr, targetYear, targetMonth1Based) {
+    if (!baseDateStr) return '';
+    const clean = String(baseDateStr).trim();
+    const m = clean.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+    if (!m) return '';
+    const origDay = parseInt(m[3], 10);
+    const y = parseInt(targetYear, 10);
+    const mo = parseInt(targetMonth1Based, 10);
+    if (isNaN(origDay) || isNaN(y) || isNaN(mo) || mo < 1 || mo > 12) return '';
+    const lastDay = new Date(y, mo, 0).getDate();
+    const clampedDay = Math.min(Math.max(1, origDay), lastDay);
+    return `${String(y).padStart(4, '0')}-${String(mo).padStart(2, '0')}-${String(clampedDay).padStart(2, '0')}`;
+  }
+
+  function parseYearMonthValue(ymStr) {
+    const clean = String(ymStr || '').trim();
+    const m = clean.match(/^(\d{4})-(\d{2})$/);
+    if (!m) return null;
+    const year = parseInt(m[1], 10);
+    const month1 = parseInt(m[2], 10);
+    if (isNaN(year) || isNaN(month1) || month1 < 1 || month1 > 12) return null;
+    return { year, monthIdx0: month1 - 1, totalMonths: year * 12 + (month1 - 1) };
+  }
+
+  function getRecorrenciaEndBounds(anoOrigem, mesOrigem, recorrenciaFim = '') {
+    const MAX_RECORRENCIA_MESES = 60;
+    const origY = parseInt(anoOrigem, 10) || 2026;
+    const origMIdx = Math.max(0, MONTH_NAMES.indexOf(mesOrigem));
+    const startTotal = origY * 12 + origMIdx;
+
+    const fimParsed = parseYearMonthValue(recorrenciaFim);
+    if (fimParsed) {
+      const cappedEnd = Math.min(fimParsed.totalMonths, startTotal + MAX_RECORRENCIA_MESES);
+      return {
+        startTotal,
+        endTotal: cappedEnd,
+        totalFuturos: Math.max(0, cappedEnd - startTotal),
+        endYear: Math.floor(cappedEnd / 12),
+        endMonthIdx0: cappedEnd % 12,
+        capped: fimParsed.totalMonths > cappedEnd
+      };
+    }
+
+    const allYears = (typeof MatrixDB !== 'undefined' && MatrixDB.getAllYears)
+      ? MatrixDB.getAllYears().map(y => parseInt(y, 10)).filter(y => !isNaN(y))
+      : [2026, 2027];
+    let maxYear = Math.max(2027, origY, ...allYears);
+    if (origY >= maxYear && origMIdx === 11) {
+      maxYear = origY + 1;
+    }
+    const naturalEnd = maxYear * 12 + 11; // Dezembro do maior ano ativo
+    const cappedEnd = Math.min(naturalEnd, startTotal + MAX_RECORRENCIA_MESES);
+    return {
+      startTotal,
+      endTotal: cappedEnd,
+      totalFuturos: Math.max(0, cappedEnd - startTotal),
+      endYear: Math.floor(cappedEnd / 12),
+      endMonthIdx0: cappedEnd % 12,
+      capped: naturalEnd > cappedEnd
+    };
+  }
+
   // Benefícios Alimentação (VA & VR) - Créditos Contratuais do Mês:
   // Regra Estrita do Usuário:
   // 1. VA base é FIXO em R$ 2.050,00 (benefício mensal USP), somando eventuais parcelas extras manuais lançadas no mês.
@@ -5016,6 +5088,7 @@ ${avisoPendente}
                 ${renderOrigemBadge(f.conta, f.renda, f.nome)}
                 ${(f.categoria || isScarletTransf) ? `<span class="cat-pill" ${isScarletTransf ? 'title="Transferência para pagar fatura Nubank da Scarlet"' : ''}>${isScarletTransf ? '💳 Cartão Nubank' : f.categoria}</span>` : ''}
                 ${renderDataPrevistaBadge(f.dataPrevista, f.pago, false)}
+                ${renderRecorrenciaBadge(f)}
                 ${isFatura ? `<span class="lock-pill" style="font-size:9px;padding:1px 5px;">🔒 Faturas Live</span>` : ''}
                 ${isCarona && cycleInfo ? `<span class="lock-pill" style="font-size:9.5px;padding:2px 6px;color:var(--matrix-green);border-color:rgba(0,255,102,0.35);background:rgba(0,255,102,0.07);" title="Previsão USP: ${cycleInfo.cycleWorkingDaysCount} dias x R$ 60 no ciclo (${cycleInfo.cycleRangeLabel})">🚗 Previsão USP: ${formatBRL(caronaSummary.provision)} (${cycleInfo.cycleWorkingDaysCount}d)</span>` : ''}
                 ${isCarona && caronaSummary.consumed > 0 ? `<span class="lock-pill" style="font-size:9.5px;padding:2px 6px;color:var(--cyan);border-color:rgba(6,182,212,0.35);background:rgba(6,182,212,0.08);" title="Total já registrado em Gastos Diários neste mês: ${formatBRL(caronaSummary.consumed)} em ${caronaSummary.dailyCount} viagem(ns)">⚡ Consumido: ${formatBRL(caronaSummary.consumed)} (${caronaSummary.dailyCount}x)</span>` : ''}
@@ -5099,6 +5172,7 @@ ${avisoPendente}
                 ${renderOrigemBadge(o.conta, o.renda, o.nome)}
                 ${(o.categoria || isScarletTransf) ? `<span class="cat-pill" ${isScarletTransf ? 'title="Transferência para pagar fatura Nubank da Scarlet"' : ''}>${isScarletTransf ? '💳 Cartão Nubank' : o.categoria}</span>` : ''}
                 ${renderDataPrevistaBadge(o.dataPrevista, o.pago, false)}
+                ${renderRecorrenciaBadge(o)}
                 ${isFatura ? `<span class="lock-pill" style="font-size:9px;padding:1px 5px;">🔒 Faturas Live</span>` : ''}
               </div>
             </td>
@@ -5146,6 +5220,7 @@ ${avisoPendente}
                 <span class="bank-pill" style="color:var(--purple);border-color:rgba(192,132,252,0.35);background:rgba(192,132,252,0.08);">👩‍⚕️ Ganhos Scarlet</span>
                 ${f.categoria ? `<span class="cat-pill" style="color:var(--purple);border-color:rgba(192,132,252,0.3);">${f.categoria}</span>` : ''}
                 ${renderDataPrevistaBadge(f.dataPrevista, f.pago, false)}
+                ${renderRecorrenciaBadge(f)}
               </div>
             </td>
             <td class="status-col">
@@ -5288,6 +5363,7 @@ ${avisoPendente}
                 ${renderOrigemBadge(r.conta, r.renda, r.nome)}
                 <span class="cat-pill">${r.categoria || (naoPecunia ? 'Benefício' : 'Receita')}</span>
                 ${renderDataPrevistaBadge(r.dataPrevista, r.pago, true)}
+                ${renderRecorrenciaBadge(r)}
               </div>
             </td>
             <td class="status-col">
@@ -9218,6 +9294,13 @@ function onModalCategoriaChange(catVal) {
         }
       }
       MatrixDB.removeTransactionByIndex(ano, mes, tipo, index);
+      // v168: se o item excluído for recorrente, oferece excluir também as cobranças futuras pendentes do mesmo grupo
+      if (item && item.recorrente && item.recorrenciaGrupoId) {
+        const qtdFuturas = contarRecorrenciasFuturasPendentes(ano, mes, tipo, item.recorrenciaGrupoId);
+        if (qtdFuturas > 0 && confirm(`Este lançamento é recorrente e possui ${qtdFuturas} cobrança(s) futura(s) pendente(s). Deseja excluir também os meses futuros?`)) {
+          removerRecorrenciasFuturas(ano, mes, tipo, item.recorrenciaGrupoId);
+        }
+      }
       renderAll();
     }
   }
@@ -9392,6 +9475,275 @@ function onModalCategoriaChange(catVal) {
     }
   }
 
+  // ==========================================
+  // COBRANÇAS / LANÇAMENTOS RECORRENTES (v168)
+  // ==========================================
+  function getSelectedRecorrenciaModo() {
+    if (document.getElementById('modalRecorrenciaComFim')?.checked) return 'com_fim';
+    return 'sem_fim';
+  }
+
+  function onModalRecorrenteChange(checked) {
+    const fields = document.getElementById('modalRecorrenciaFields');
+    if (fields) fields.style.display = checked ? 'block' : 'none';
+    if (checked) {
+      const fimInput = document.getElementById('modalRecorrenciaFim');
+      if (fimInput && !fimInput.value) {
+        const y = parseInt(currentYear, 10) || 2026;
+        const mIdx = Math.max(0, MONTH_NAMES.indexOf(currentMonth));
+        const nextTotal = y * 12 + mIdx + 1;
+        const nextY = Math.floor(nextTotal / 12);
+        const nextM = (nextTotal % 12) + 1;
+        fimInput.min = `${String(y).padStart(4, '0')}-${String(mIdx + 1).padStart(2, '0')}`;
+        fimInput.placeholder = `${String(nextY).padStart(4, '0')}-${String(nextM).padStart(2, '0')}`;
+      }
+      onModalRecorrenciaModoChange(getSelectedRecorrenciaModo());
+    }
+  }
+
+  function onModalRecorrenciaModoChange(modo) {
+    const fimWrap = document.getElementById('modalRecorrenciaFimWrap');
+    if (fimWrap) fimWrap.style.display = modo === 'com_fim' ? 'block' : 'none';
+    if (modo === 'com_fim') {
+      const fimInput = document.getElementById('modalRecorrenciaFim');
+      if (fimInput && !fimInput.value) {
+        // Sugere 12 meses à frente (ou Dez do próximo ano se vazio) para facilitar
+        const y = parseInt(currentYear, 10) || 2026;
+        const mIdx = Math.max(0, MONTH_NAMES.indexOf(currentMonth));
+        const defTotal = y * 12 + mIdx + 11;
+        const defY = Math.floor(defTotal / 12);
+        const defM = (defTotal % 12) + 1;
+        fimInput.value = `${String(defY).padStart(4, '0')}-${String(defM).padStart(2, '0')}`;
+      }
+    }
+    updateModalRecorrenciaPreview();
+  }
+
+  function updateModalRecorrenciaPreview() {
+    const prevEl = document.getElementById('modalRecorrenciaPreview');
+    const chk = document.getElementById('modalItemRecorrente');
+    if (!prevEl || !chk || !chk.checked) return;
+
+    const modo = getSelectedRecorrenciaModo();
+    const fimVal = modo === 'com_fim' ? (document.getElementById('modalRecorrenciaFim')?.value || '').trim() : '';
+    const dataVal = (document.getElementById('modalItemData')?.value || '').trim();
+    const diaMatch = dataVal.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+    const diaHint = diaMatch ? ` mantendo o dia ${diaMatch[3]}` : '';
+
+    const origY = parseInt(currentYear, 10) || 2026;
+    const origMIdx = Math.max(0, MONTH_NAMES.indexOf(currentMonth));
+    const curTotal = origY * 12 + origMIdx;
+
+    if (modo === 'com_fim') {
+      const parsed = parseYearMonthValue(fimVal);
+      if (!parsed) {
+        prevEl.textContent = '📅 Selecione o último mês/ano para definir até quando a cobrança se repete.';
+        return;
+      }
+      if (parsed.totalMonths < curTotal) {
+        prevEl.textContent = '⚠️ A data final escolhida é anterior ao mês atual. Selecione um mês igual ou posterior.';
+        return;
+      }
+      const bounds = getRecorrenciaEndBounds(currentYear, currentMonth, fimVal);
+      if (bounds.totalFuturos === 0) {
+        prevEl.textContent = `ℹ️ Encerra neste próprio mês (${MONTH_NAMES[origMIdx]}/${origY}). Nenhum mês futuro adicional será criado.`;
+        return;
+      }
+      const nextTotal = curTotal + 1;
+      const nextLabel = `${MONTH_NAMES[nextTotal % 12].slice(0, 3)}/${Math.floor(nextTotal / 12)}`;
+      const endLabel = `${MONTH_NAMES[bounds.endMonthIdx0].slice(0, 3)}/${bounds.endYear}`;
+      prevEl.textContent = `🔁 Será replicado em ${bounds.totalFuturos} mês(es) futuro(s) (${nextLabel} até ${endLabel}) como ⏳ PENDENTE${diaHint}.`;
+    } else {
+      const bounds = getRecorrenciaEndBounds(currentYear, currentMonth, '');
+      const nextTotal = curTotal + 1;
+      const nextLabel = `${MONTH_NAMES[nextTotal % 12].slice(0, 3)}/${Math.floor(nextTotal / 12)}`;
+      const endLabel = `${MONTH_NAMES[bounds.endMonthIdx0].slice(0, 3)}/${bounds.endYear}`;
+      prevEl.textContent = `♾️ Recorrência contínua: replicado agora de ${nextLabel} até ${endLabel} (${bounds.totalFuturos} meses) como ⏳ PENDENTE${diaHint} — e continuará automaticamente ao criar novos anos.`;
+    }
+  }
+
+  function resetModalRecorrencia(item = null) {
+    const chk = document.getElementById('modalItemRecorrente');
+    const rSem = document.getElementById('modalRecorrenciaSemFim');
+    const rCom = document.getElementById('modalRecorrenciaComFim');
+    const fimInput = document.getElementById('modalRecorrenciaFim');
+    const isRec = !!(item && item.recorrente);
+    const fim = (item && item.recorrenciaFim) ? String(item.recorrenciaFim).trim() : '';
+
+    if (chk) chk.checked = isRec;
+    if (fimInput) fimInput.value = fim;
+    if (fim) {
+      if (rCom) rCom.checked = true;
+      if (rSem) rSem.checked = false;
+    } else {
+      if (rSem) rSem.checked = true;
+      if (rCom) rCom.checked = false;
+    }
+    onModalRecorrenteChange(isRec);
+  }
+
+  function contarRecorrenciasFuturasPendentes(anoOrigem, mesOrigem, tipo, grupoId) {
+    if (!grupoId) return 0;
+    const state = MatrixDB.getState();
+    if (!state || !state.anos) return 0;
+    const origY = parseInt(anoOrigem, 10) || 2026;
+    const origMIdx = Math.max(0, MONTH_NAMES.indexOf(mesOrigem));
+    const origTotal = origY * 12 + origMIdx;
+    const listKey = tipo === 'fixo' ? 'fixos' : (tipo === 'receita' ? 'receitas' : 'outros');
+    let count = 0;
+
+    Object.keys(state.anos).forEach(anoStr => {
+      const y = parseInt(anoStr, 10);
+      if (isNaN(y)) return;
+      MONTH_NAMES.forEach((mesNome, mIdx) => {
+        if (y * 12 + mIdx <= origTotal) return;
+        const md = state.anos[anoStr] && state.anos[anoStr][mesNome];
+        const list = md && Array.isArray(md[listKey]) ? md[listKey] : null;
+        if (!list) return;
+        list.forEach(it => {
+          if (it && it.recorrenciaGrupoId === grupoId && !it.pago) count++;
+        });
+      });
+    });
+    return count;
+  }
+
+  function removerRecorrenciasFuturas(anoOrigem, mesOrigem, tipo, grupoId, aposTotal = null) {
+    if (!grupoId) return 0;
+    const state = MatrixDB.getState();
+    if (!state || !state.anos) return 0;
+    const origY = parseInt(anoOrigem, 10) || 2026;
+    const origMIdx = Math.max(0, MONTH_NAMES.indexOf(mesOrigem));
+    const cutoffTotal = aposTotal != null ? aposTotal : (origY * 12 + origMIdx);
+    const listKey = tipo === 'fixo' ? 'fixos' : (tipo === 'receita' ? 'receitas' : 'outros');
+    if (!state.deletedItens || typeof state.deletedItens !== 'object') state.deletedItens = {};
+    let removidos = 0;
+
+    Object.keys(state.anos).forEach(anoStr => {
+      const y = parseInt(anoStr, 10);
+      if (isNaN(y)) return;
+      MONTH_NAMES.forEach((mesNome, mIdx) => {
+        if (y * 12 + mIdx <= cutoffTotal) return;
+        const md = state.anos[anoStr] && state.anos[anoStr][mesNome];
+        if (!md || !Array.isArray(md[listKey])) return;
+        const before = md[listKey].length;
+        md[listKey] = md[listKey].filter(it => {
+          if (it && it.recorrenciaGrupoId === grupoId && !it.pago) {
+            if (it.id) state.deletedItens[String(it.id)] = Date.now();
+            removidos++;
+            return false;
+          }
+          return true;
+        });
+        if (md[listKey].length !== before && tipo === 'receita') {
+          md.receitasSeedDone = true;
+        }
+      });
+    });
+
+    if (removidos > 0) {
+      MatrixDB.saveState(state, 'remover_recorrencias_futuras');
+    }
+    return removidos;
+  }
+
+  function propagarLancamentoRecorrente(anoOrigem, mesOrigem, tipo, basePayload, itemOriginal = null) {
+    if (!basePayload || !basePayload.recorrente) {
+      return { criados: 0, atualizados: 0, removidos: 0, anosCriados: [] };
+    }
+    const grupoId = basePayload.recorrenciaGrupoId || ('recgrp_' + Date.now() + '_' + Math.random().toString(36).substr(2, 5));
+    basePayload.recorrenciaGrupoId = grupoId;
+
+    const bounds = getRecorrenciaEndBounds(anoOrigem, mesOrigem, basePayload.recorrenciaFim || '');
+    const listKey = tipo === 'fixo' ? 'fixos' : (tipo === 'receita' ? 'receitas' : 'outros');
+    const prefix = tipo === 'fixo' ? 'fix_' : (tipo === 'receita' ? 'rec_' : 'out_');
+    const normNome = (s) => String(s || '').trim().toLowerCase();
+    const origMatchName = normNome(itemOriginal ? itemOriginal.nome : basePayload.nome);
+    const targetTitular = basePayload.titular || 'matheus';
+
+    let criados = 0;
+    let atualizados = 0;
+    const anosCriados = [];
+
+    for (let t = bounds.startTotal + 1; t <= bounds.endTotal; t++) {
+      const y = Math.floor(t / 12);
+      const mIdx = t % 12;
+      const anoStr = String(y);
+      const mesNome = MONTH_NAMES[mIdx];
+
+      const curState = MatrixDB.getState();
+      if (!curState.anos || !curState.anos[anoStr]) {
+        MatrixDB.createYear(anoStr);
+        anosCriados.push(anoStr);
+      }
+
+      const month = MatrixDB.getMonth(anoStr, mesNome);
+      if (!month[listKey]) month[listKey] = [];
+      const list = month[listKey];
+
+      // 1. Casa por grupoId; 2. Fallback para itens já clonados anteriormente com mesmo nome/titular (ex.: Unimed já presente em 2027)
+      let existing = list.find(it => it && it.recorrenciaGrupoId && it.recorrenciaGrupoId === grupoId);
+      if (!existing && origMatchName) {
+        existing = list.find(it => {
+          if (!it || isFaturasItem(it)) return false;
+          if (tipo === 'receita' && isSeedBenefitId(it.id) && !(itemOriginal && isSeedBenefitId(itemOriginal.id))) return false;
+          const sameName = normNome(it.nome) === origMatchName || normNome(it.nome) === normNome(basePayload.nome);
+          const sameTitular = (it.titular || 'matheus') === targetTitular;
+          return sameName && sameTitular;
+        });
+      }
+
+      const shiftedData = basePayload.dataPrevista
+        ? buildDateForMonth(basePayload.dataPrevista, y, mIdx + 1)
+        : '';
+
+      if (existing) {
+        existing.nome = basePayload.nome;
+        existing.valor = parseFloat(basePayload.valor) || 0;
+        existing.categoria = basePayload.categoria;
+        existing.conta = basePayload.conta;
+        existing.renda = basePayload.renda;
+        existing.titular = basePayload.titular;
+        existing.dataPrevista = shiftedData;
+        existing.recorrente = true;
+        existing.recorrenciaFim = basePayload.recorrenciaFim || '';
+        existing.recorrenciaGrupoId = grupoId;
+        if (tipo === 'receita') {
+          if (basePayload.naoPecunia) existing.naoPecunia = true;
+          if (basePayload.manual) existing.manual = true;
+        }
+        // Preserva existing.pago (não desmarca mês futuro que já foi pago!)
+        atualizados++;
+      } else {
+        const novoItem = {
+          ...basePayload,
+          id: prefix + Date.now() + '_' + Math.random().toString(36).substr(2, 5),
+          pago: false,
+          dataPrevista: shiftedData,
+          recorrente: true,
+          recorrenciaFim: basePayload.recorrenciaFim || '',
+          recorrenciaGrupoId: grupoId,
+          investLinkedId: null,
+          investLinkedOp: null,
+          investLinkedVal: 0
+        };
+        list.push(novoItem);
+        criados++;
+      }
+    }
+
+    const stFinal = MatrixDB.getState();
+    MatrixDB.saveState(stFinal, 'propagar_recorrencia');
+
+    // Se há data final definida, limpa ocorrências futuras pendentes além do mês final (caso o usuário tenha encurtado a recorrência)
+    let removidos = 0;
+    if (basePayload.recorrenciaFim) {
+      removidos = removerRecorrenciasFuturas(anoOrigem, mesOrigem, tipo, grupoId, bounds.endTotal);
+    }
+
+    return { criados, atualizados, removidos, anosCriados };
+  }
+
   function openNewItemModal(tipo, titular = 'matheus') {
     document.getElementById('modalItemTipo').value = tipo;
     document.getElementById('modalItemEditId').value = '';
@@ -9464,6 +9816,8 @@ function onModalCategoriaChange(catVal) {
     const miHint = document.getElementById('modalItemCatHint');
     if (miHint) miHint.style.display = 'none';
 
+    resetModalRecorrencia(null);
+
     openModal('itemModalBackdrop');
   }
 
@@ -9473,6 +9827,7 @@ function onModalCategoriaChange(catVal) {
     document.getElementById('modalItemNome').value = nome;
     document.getElementById('modalItemValor').value = valor;
     document.getElementById('modalItemTitle').textContent = 'Editar Lançamento';
+    resetModalRecorrencia(null);
     openModal('itemModalBackdrop');
   }
 
@@ -9549,6 +9904,9 @@ function onModalCategoriaChange(catVal) {
     const isPago = !!item.pago;
     if (document.getElementById('modalItemStatusPago')) document.getElementById('modalItemStatusPago').checked = isPago;
     if (document.getElementById('modalItemStatusPendente')) document.getElementById('modalItemStatusPendente').checked = !isPago;
+
+    // Cobrança Recorrente (v168)
+    resetModalRecorrencia(item);
 
     // Vínculo explícito e transparente com investimentos
     if (item.investLinkedId) {
@@ -9685,6 +10043,28 @@ function onModalCategoriaChange(catVal) {
       }
     }
 
+    // Validação de Recorrência (v168)
+    const chkRecorrente = document.getElementById('modalItemRecorrente');
+    const isRecorrente = !!(chkRecorrente && chkRecorrente.checked);
+    const recorrenciaModo = getSelectedRecorrenciaModo();
+    const recorrenciaFimRaw = isRecorrente && recorrenciaModo === 'com_fim'
+      ? (document.getElementById('modalRecorrenciaFim')?.value || '').trim()
+      : '';
+
+    if (isRecorrente && recorrenciaModo === 'com_fim') {
+      const parsedFim = parseYearMonthValue(recorrenciaFimRaw);
+      if (!parsedFim) {
+        alert('Informe o último mês/ano da cobrança recorrente.');
+        return;
+      }
+      const curYNum = parseInt(currentYear, 10) || 2026;
+      const curMIdx = Math.max(0, MONTH_NAMES.indexOf(currentMonth));
+      if (parsedFim.totalMonths < curYNum * 12 + curMIdx) {
+        alert('A data final da recorrência deve ser igual ou posterior ao mês atual.');
+        return;
+      }
+    }
+
     // Recupera o item original caso seja edição
     let itemOriginal = null;
     const curMonthData = MatrixDB.getMonth(currentYear, currentMonth);
@@ -9694,6 +10074,18 @@ function onModalCategoriaChange(catVal) {
       itemOriginal = curList && curList[idx];
     } else if (editId) {
       itemOriginal = curList && curList.find(it => it.id === editId);
+    }
+
+    if (isRecorrente) {
+      payload.recorrente = true;
+      payload.recorrenciaFim = recorrenciaFimRaw;
+      payload.recorrenciaGrupoId = (itemOriginal && itemOriginal.recorrenciaGrupoId)
+        ? itemOriginal.recorrenciaGrupoId
+        : ('recgrp_' + Date.now() + '_' + Math.random().toString(36).substr(2, 5));
+    } else {
+      payload.recorrente = false;
+      payload.recorrenciaFim = '';
+      payload.recorrenciaGrupoId = '';
     }
 
     // ========================================================
@@ -9783,6 +10175,19 @@ function onModalCategoriaChange(catVal) {
       MatrixDB.updateTransaction(currentYear, currentMonth, tipo, editId, payload);
     } else {
       MatrixDB.addTransaction(currentYear, currentMonth, tipo, payload);
+    }
+
+    // v168: Propagação de cobrança/lançamento recorrente para meses futuros (ou limpeza se desmarcado)
+    if (payload.recorrente) {
+      const recRes = propagarLancamentoRecorrente(currentYear, currentMonth, tipo, payload, itemOriginal);
+      if (recRes && recRes.anosCriados && recRes.anosCriados.length > 0) {
+        populateYearSelector();
+      }
+    } else if (itemOriginal && itemOriginal.recorrente && itemOriginal.recorrenciaGrupoId) {
+      const qtdFuturas = contarRecorrenciasFuturasPendentes(currentYear, currentMonth, tipo, itemOriginal.recorrenciaGrupoId);
+      if (qtdFuturas > 0 && (typeof confirm !== 'function' || confirm(`Você desativou a recorrência. Deseja também remover as ${qtdFuturas} cobrança(s) futura(s) pendente(s)?`))) {
+        removerRecorrenciasFuturas(currentYear, currentMonth, tipo, itemOriginal.recorrenciaGrupoId);
+      }
     }
 
     if (tipo === 'receita') {
@@ -12112,6 +12517,13 @@ Considerando as taxas de mercado atuais (**IPCA + 6,0% a.a.** e **IPCA + 6,5% a.
     onModalContaChange,
     onModalRendaChange,
     onModalTitularChange,
+    onModalRecorrenteChange,
+    onModalRecorrenciaModoChange,
+    updateModalRecorrenciaPreview,
+    buildDateForMonth,
+    renderRecorrenciaBadge,
+    propagarLancamentoRecorrente,
+    removerRecorrenciasFuturas,
     toggleModalInvestSubFields,
     onModalInvestModoChange,
     updateModalInvestPreview,

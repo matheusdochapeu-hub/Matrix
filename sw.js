@@ -1,4 +1,4 @@
-const CACHE_NAME = 'matrix-finance-v167';
+const CACHE_NAME = 'matrix-finance-v168';
 const ASSETS_TO_CACHE = [
   './',
   './index.html',

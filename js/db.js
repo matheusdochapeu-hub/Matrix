@@ -1072,40 +1072,88 @@ const MatrixDB = (function () {
     return Array.from(yearsSet).filter(y => parseInt(y, 10) >= 2026).sort((a, b) => parseInt(a, 10) - parseInt(b, 10));
   }
 
+  function shiftDataPrevistaForMonth(dataPrevista, targetYearNum, targetMonth1Based) {
+    if (!dataPrevista) return '';
+    const m = String(dataPrevista).trim().match(/^(\d{4})-(\d{2})-(\d{2})$/);
+    if (!m) return dataPrevista;
+    const origDay = parseInt(m[3], 10);
+    const lastDay = new Date(targetYearNum, targetMonth1Based, 0).getDate();
+    const day = Math.min(Math.max(1, origDay), lastDay);
+    return `${String(targetYearNum).padStart(4, '0')}-${String(targetMonth1Based).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+  }
+
   function createYear(targetYear, cloneFromYear = null) {
     if (parseInt(targetYear, 10) < 2026) return;
     const s = getState();
     if (!s.anos) s.anos = {};
     const ty = String(targetYear);
+    const tyNum = parseInt(ty, 10);
     
     if (!s.anos[ty]) {
       s.anos[ty] = {};
     }
 
     const sourceYearData = cloneFromYear && s.anos[String(cloneFromYear)];
+    const prevYearDec = !sourceYearData && s.anos[String(tyNum - 1)] && s.anos[String(tyNum - 1)]['Dezembro'];
 
-    MONTH_NAMES.forEach(mes => {
+    MONTH_NAMES.forEach((mes, mIdx) => {
       if (!s.anos[ty][mes]) {
+        const m1 = mIdx + 1;
+        const ymKey = `${ty}-${String(m1).padStart(2, '0')}`;
+        const isAtivoNoMes = (it) => {
+          if (!it) return false;
+          if (it.recorrente && it.recorrenciaFim && String(it.recorrenciaFim).trim() < ymKey) {
+            return false;
+          }
+          return true;
+        };
+        const cloneItem = (it, prefix) => {
+          const copy = {
+            ...it,
+            id: prefix + Date.now() + '_' + Math.random().toString(36).substr(2, 4),
+            pago: false
+          };
+          if (copy.dataPrevista) {
+            copy.dataPrevista = shiftDataPrevistaForMonth(copy.dataPrevista, tyNum, m1);
+          }
+          return copy;
+        };
+
         if (sourceYearData && sourceYearData[mes]) {
           const src = sourceYearData[mes];
           s.anos[ty][mes] = {
-            fixos: (src.fixos || []).map(f => ({ ...f, id: 'fix_' + Date.now() + '_' + Math.random().toString(36).substr(2, 4), pago: false })),
-            outros: (src.outros || []).map(o => ({ ...o, id: 'out_' + Date.now() + '_' + Math.random().toString(36).substr(2, 4), pago: false })),
-            receitas: (src.receitas || []).map(r => ({ ...r, id: 'rec_' + Date.now() + '_' + Math.random().toString(36).substr(2, 4), pago: false })),
+            fixos: (src.fixos || []).filter(isAtivoNoMes).map(f => cloneItem(f, 'fix_')),
+            outros: (src.outros || []).filter(isAtivoNoMes).map(o => cloneItem(o, 'out_')),
+            receitas: (src.receitas || []).filter(isAtivoNoMes).map(r => cloneItem(r, 'rec_')),
             diarios: [],
             totais: { ...(src.totais || {}) }
           };
         } else {
-          // Inicialização limpa padrão para meses futuros
+          // Inicialização limpa padrão para meses futuros + continuidade automática de recorrências ativas do ano anterior
+          const carryRecorrentes = (list, prefix, skipSeed = false) => {
+            if (!Array.isArray(list)) return [];
+            return list
+              .filter(it => it && it.recorrente && isAtivoNoMes(it) && (!skipSeed || !/^rec_(sal|va|vr)_/i.test(String(it.id || ''))))
+              .map(it => {
+                const c = cloneItem(it, prefix);
+                c.investLinkedId = null;
+                c.investLinkedOp = null;
+                c.investLinkedVal = 0;
+                return c;
+              });
+          };
+
+          const baseReceitas = [
+            { id: 'rec_sal_' + mes, nome: 'Salário Líquido USP (Banco do Brasil)', valor: 5788.19, categoria: 'Salário / Proventos', pago: false },
+            { id: 'rec_vr_' + mes, nome: 'Vale Refeição (VR)', valor: 1105.00, categoria: 'Benefícios', pago: false },
+            { id: 'rec_va_' + mes, nome: 'Vale Alimentação (VA - Maracaju 88)', valor: 2050.00, categoria: 'Benefícios', pago: false }
+          ];
+
           s.anos[ty][mes] = {
-            fixos: [],
-            outros: [],
+            fixos: prevYearDec ? carryRecorrentes(prevYearDec.fixos, 'fix_') : [],
+            outros: prevYearDec ? carryRecorrentes(prevYearDec.outros, 'out_') : [],
             diarios: [],
-            receitas: [
-              { id: 'rec_sal_' + mes, nome: 'Salário Líquido USP (Banco do Brasil)', valor: 5788.19, categoria: 'Salário / Proventos', pago: false },
-              { id: 'rec_vr_' + mes, nome: 'Vale Refeição (VR)', valor: 1105.00, categoria: 'Benefícios', pago: false },
-              { id: 'rec_va_' + mes, nome: 'Vale Alimentação (VA - Maracaju 88)', valor: 2050.00, categoria: 'Benefícios', pago: false }
-            ],
+            receitas: prevYearDec ? [...baseReceitas, ...carryRecorrentes(prevYearDec.receitas, 'rec_', true)] : baseReceitas,
             totais: {}
           };
         }

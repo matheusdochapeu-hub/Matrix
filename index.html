@@ -16,7 +16,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
   
-  <link rel="stylesheet" href="css/matrix.css?v=167">
+  <link rel="stylesheet" href="css/matrix.css?v=168">
 <link rel="stylesheet" href="nexo-theme.css">
 </head>
 <body>
@@ -1837,7 +1837,7 @@
         </div>
         <div>
           <label id="modalItemDataLabel" style="font-size:11px;color:var(--text-muted);display:block;margin-bottom:4px;">📅 Data prevista (Opcional):</label>
-          <input type="date" id="modalItemData" class="matrix-input">
+          <input type="date" id="modalItemData" class="matrix-input" onchange="MatrixApp.updateModalRecorrenciaPreview()">
         </div>
       </div>
 
@@ -1902,6 +1902,38 @@
             <input type="radio" name="modalItemStatusRadio" id="modalItemStatusPago" value="pago">
             <span style="color:var(--matrix-green);font-weight:600;">✅ PAGO / CONCLUÍDO</span>
           </label>
+        </div>
+      </div>
+
+      <!-- Cobrança / Lançamento Recorrente (Meses Futuros) -->
+      <div id="modalRecorrenciaBox" style="background:#050a08;border:1px solid rgba(0,255,102,0.28);padding:10px 12px;border-radius:var(--radius-xs);margin-bottom:14px;">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+          <label style="display:flex;align-items:center;gap:8px;cursor:pointer;font-size:12px;color:var(--matrix-green);font-weight:600;">
+            <input type="checkbox" id="modalItemRecorrente" onchange="MatrixApp.onModalRecorrenteChange(this.checked)">
+            <span>🔁 Repetir nos próximos meses (Recorrente)</span>
+          </label>
+          <span id="modalRecorrenciaTag" style="font-size:10px;color:var(--text-dim);font-family:var(--font-mono);">Mensal</span>
+        </div>
+
+        <div id="modalRecorrenciaFields" style="display:none;margin-top:10px;padding-top:10px;border-top:1px solid rgba(255,255,255,0.08);">
+          <label style="font-size:11px;color:var(--text-muted);display:block;margin-bottom:6px;">Duração da recorrência:</label>
+          <div style="display:flex;gap:14px;flex-wrap:wrap;">
+            <label style="display:flex;align-items:center;gap:6px;cursor:pointer;font-size:11.5px;color:var(--text-bright);">
+              <input type="radio" name="modalRecorrenciaModo" id="modalRecorrenciaSemFim" value="sem_fim" checked onchange="MatrixApp.onModalRecorrenciaModoChange('sem_fim')">
+              <span>♾️ Sem data para acabar (Contínua)</span>
+            </label>
+            <label style="display:flex;align-items:center;gap:6px;cursor:pointer;font-size:11.5px;color:var(--amber);font-weight:600;">
+              <input type="radio" name="modalRecorrenciaModo" id="modalRecorrenciaComFim" value="com_fim" onchange="MatrixApp.onModalRecorrenciaModoChange('com_fim')">
+              <span>📅 Tem data para acabar</span>
+            </label>
+          </div>
+
+          <div id="modalRecorrenciaFimWrap" style="display:none;margin-top:10px;">
+            <label for="modalRecorrenciaFim" style="font-size:11px;color:var(--text-muted);display:block;margin-bottom:4px;">Último mês da cobrança (Mês / Ano):</label>
+            <input type="month" id="modalRecorrenciaFim" class="matrix-input" onchange="MatrixApp.updateModalRecorrenciaPreview()" oninput="MatrixApp.updateModalRecorrenciaPreview()">
+          </div>
+
+          <div id="modalRecorrenciaPreview" style="margin-top:8px;font-size:10.5px;color:var(--cyan);font-family:var(--font-mono);line-height:1.45;background:rgba(6,182,212,0.06);border:1px solid rgba(6,182,212,0.22);padding:6px 8px;border-radius:4px;"></div>
         </div>
       </div>
 
@@ -3042,28 +3074,28 @@
   </div>
 
   <!-- SCRIPTS -->
-  <script src="js/seed-data.js?v=167"></script>
-  <script src="js/matrix-rain.js?v=167"></script>
-  <script src="js/db.js?v=167"></script>
-  <script src="js/calendar-engine.js?v=167"></script>
-  <script src="js/amortization-engine.js?v=167"></script>
-  <script src="js/scenario-simulator.js?v=167"></script>
-  <script src="js/vendor/pdf.min.js?v=167"></script>
+  <script src="js/seed-data.js?v=168"></script>
+  <script src="js/matrix-rain.js?v=168"></script>
+  <script src="js/db.js?v=168"></script>
+  <script src="js/calendar-engine.js?v=168"></script>
+  <script src="js/amortization-engine.js?v=168"></script>
+  <script src="js/scenario-simulator.js?v=168"></script>
+  <script src="js/vendor/pdf.min.js?v=168"></script>
   <script>
     if (window.pdfjsLib && window.pdfjsLib.GlobalWorkerOptions) {
       try {
-        window.pdfjsLib.GlobalWorkerOptions.workerSrc = new URL('js/vendor/pdf.worker.min.js?v=167', window.location.href).href;
+        window.pdfjsLib.GlobalWorkerOptions.workerSrc = new URL('js/vendor/pdf.worker.min.js?v=168', window.location.href).href;
       } catch (e) {
-        window.pdfjsLib.GlobalWorkerOptions.workerSrc = './js/vendor/pdf.worker.min.js?v=167';
+        window.pdfjsLib.GlobalWorkerOptions.workerSrc = './js/vendor/pdf.worker.min.js?v=168';
       }
     }
   </script>
-  <script src="js/pdf-reader.js?v=167"></script>
-  <script src="js/faturas-data.js?v=167"></script>
-<script src="js/satellite-connectors.js?v=167"></script>
-  <script src="js/sync-engine.js?v=167"></script>
-  <script src="js/market-quotes.js?v=167"></script>
-  <script src="js/app.js?v=167"></script>
+  <script src="js/pdf-reader.js?v=168"></script>
+  <script src="js/faturas-data.js?v=168"></script>
+<script src="js/satellite-connectors.js?v=168"></script>
+  <script src="js/sync-engine.js?v=168"></script>
+  <script src="js/market-quotes.js?v=168"></script>
+  <script src="js/app.js?v=168"></script>
 
   <!-- Service Worker para suporte Offline PWA -->
   <script>
@@ -3075,7 +3107,7 @@
           window.location.reload();
         }
       });
-      navigator.serviceWorker.register('sw.js?v=167', { updateViaCache: 'none' }).then(r => r.update()).catch(() => {});
+      navigator.serviceWorker.register('sw.js?v=168', { updateViaCache: 'none' }).then(r => r.update()).catch(() => {});
     }
   </script>
 

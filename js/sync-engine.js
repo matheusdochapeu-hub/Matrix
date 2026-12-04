@@ -286,6 +286,9 @@ const SyncEngine = (function () {
                 if (!it.valorManual) delete it.valorManual;
                 if (!it.manual) delete it.manual;
                 if (!it.dataPrevista) delete it.dataPrevista;
+                if (!it.recorrente) delete it.recorrente;
+                if (!it.recorrenciaFim) delete it.recorrenciaFim;
+                if (!it.recorrenciaGrupoId) delete it.recorrenciaGrupoId;
                 if (it.metodo === 'debito') delete it.metodo;
                 if (it.conta === 'debito_nubank') delete it.conta;
                 if (!it.pago) delete it.pago;
