@@ -16,7 +16,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
   
-  <link rel="stylesheet" href="css/matrix.css?v=169">
+  <link rel="stylesheet" href="css/matrix.css?v=170">
 <link rel="stylesheet" href="nexo-theme.css">
 </head>
 <body>
@@ -3074,28 +3074,28 @@
   </div>
 
   <!-- SCRIPTS -->
-  <script src="js/seed-data.js?v=169"></script>
-  <script src="js/matrix-rain.js?v=169"></script>
-  <script src="js/db.js?v=169"></script>
-  <script src="js/calendar-engine.js?v=169"></script>
-  <script src="js/amortization-engine.js?v=169"></script>
-  <script src="js/scenario-simulator.js?v=169"></script>
-  <script src="js/vendor/pdf.min.js?v=169"></script>
+  <script src="js/seed-data.js?v=170"></script>
+  <script src="js/matrix-rain.js?v=170"></script>
+  <script src="js/db.js?v=170"></script>
+  <script src="js/calendar-engine.js?v=170"></script>
+  <script src="js/amortization-engine.js?v=170"></script>
+  <script src="js/scenario-simulator.js?v=170"></script>
+  <script src="js/vendor/pdf.min.js?v=170"></script>
   <script>
     if (window.pdfjsLib && window.pdfjsLib.GlobalWorkerOptions) {
       try {
-        window.pdfjsLib.GlobalWorkerOptions.workerSrc = new URL('js/vendor/pdf.worker.min.js?v=169', window.location.href).href;
+        window.pdfjsLib.GlobalWorkerOptions.workerSrc = new URL('js/vendor/pdf.worker.min.js?v=170', window.location.href).href;
       } catch (e) {
-        window.pdfjsLib.GlobalWorkerOptions.workerSrc = './js/vendor/pdf.worker.min.js?v=169';
+        window.pdfjsLib.GlobalWorkerOptions.workerSrc = './js/vendor/pdf.worker.min.js?v=170';
       }
     }
   </script>
-  <script src="js/pdf-reader.js?v=169"></script>
-  <script src="js/faturas-data.js?v=169"></script>
-<script src="js/satellite-connectors.js?v=169"></script>
-  <script src="js/sync-engine.js?v=169"></script>
-  <script src="js/market-quotes.js?v=169"></script>
-  <script src="js/app.js?v=169"></script>
+  <script src="js/pdf-reader.js?v=170"></script>
+  <script src="js/faturas-data.js?v=170"></script>
+<script src="js/satellite-connectors.js?v=170"></script>
+  <script src="js/sync-engine.js?v=170"></script>
+  <script src="js/market-quotes.js?v=170"></script>
+  <script src="js/app.js?v=170"></script>
 
   <!-- Service Worker para suporte Offline PWA -->
   <script>
@@ -3107,7 +3107,7 @@
           window.location.reload();
         }
       });
-      navigator.serviceWorker.register('sw.js?v=169', { updateViaCache: 'none' }).then(r => r.update()).catch(() => {});
+      navigator.serviceWorker.register('sw.js?v=170', { updateViaCache: 'none' }).then(r => r.update()).catch(() => {});
     }
   </script>
 
