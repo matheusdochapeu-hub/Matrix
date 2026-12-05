@@ -1,0 +1,25 @@
+{
+  "geradoEm": "2026-12-05T02:06:09.594Z",
+  "quotes": [
+    {
+      "ticker": "CSNA3",
+      "ok": true,
+      "moeda": "BRL",
+      "fechamento": 3.47,
+      "fechamentoData": "2026-12-03",
+      "atual": 3.37,
+      "atualEm": "2026-12-04T21:05:36.000Z",
+      "fonte": "Yahoo Finance (GitHub Actions)"
+    },
+    {
+      "ticker": "MGLU3",
+      "ok": true,
+      "moeda": "BRL",
+      "fechamento": 9.92,
+      "fechamentoData": "2026-12-03",
+      "atual": 9.92,
+      "atualEm": "2026-12-04T21:05:59.000Z",
+      "fonte": "Yahoo Finance (GitHub Actions)"
+    }
+  ]
+}
