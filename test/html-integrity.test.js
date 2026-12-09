@@ -150,3 +150,19 @@ test('HTML: relatórios anuais de Dezembro aparecem no final do fluxo, após os 
   );
 });
 
+test('HTML/CSS: modal Registrar Gasto Diário tem estrutura responsiva compacta para celular', () => {
+  const modalStart = html.indexOf('id="quickExpenseModalBackdrop"');
+  const modalEnd = html.indexOf('id="quickButtonsModalBackdrop"', modalStart);
+  assert.ok(modalStart >= 0 && modalEnd > modalStart, 'O modal #quickExpenseModalBackdrop deve existir.');
+
+  const modalHtml = html.slice(modalStart, modalEnd);
+  for (const cls of ['quick-expense-modal', 'qe-header', 'qe-body', 'qe-shortcuts-list', 'quick-expense-value-row', 'qe-rule-details', 'qe-footer']) {
+    assert.ok(modalHtml.includes(cls), `O modal de Gasto Diário deve conter a classe responsiva "${cls}".`);
+  }
+
+  const css = fs.readFileSync(path.join(rootDir, 'css/matrix.css'), 'utf8');
+  assert.match(css, /100dvh/, 'O backdrop dos modais deve usar 100dvh para respeitar a barra do navegador no celular.');
+  assert.match(css, /\.quick-expense-modal\s*\{[\s\S]*flex-direction:\s*column/, '.quick-expense-modal deve usar flex column com header/footer fixos.');
+  assert.match(css, /\.quick-expense-modal\s+\.qe-shortcuts-list\s*\{[\s\S]*overflow-x:\s*auto/, 'Os atalhos frequentes no celular devem usar faixa horizontal para não estourar a altura.');
+});
+
