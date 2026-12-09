@@ -1520,9 +1520,37 @@ const MatrixApp = (function () {
     };
   }
 
-  function getGanhosScarletMes(ano, mes) {
+  function getGanhosScarletInfoMes(ano, mes) {
     const state = MatrixDB.getState();
     const monthData = MatrixDB.getMonth(ano, mes);
+    const satFisio = (state.satellites && state.satellites.fisioflow) || null;
+
+    // 1. Override manual explícito no mês pelo usuário (ignora congelamentos legados acidentais como 995 em Dez/2026)
+    if (monthData.scarlet && monthData.scarlet.ganhosManual != null && monthData.scarlet.ganhosManual !== '') {
+      const isStale = (typeof SatelliteConnectors !== 'undefined' && typeof SatelliteConnectors.isLegacyStaleFisioManual === 'function')
+        ? SatelliteConnectors.isLegacyStaleFisioManual(ano, mes, monthData.scarlet, satFisio)
+        : false;
+      if (isStale) {
+        delete monthData.scarlet.ganhosManual;
+        delete monthData.scarlet.ganhosManualExplicito;
+      } else {
+        const manual = parseFloat(monthData.scarlet.ganhosManual);
+        if (!isNaN(manual) && manual > 0) {
+          return { valor: manual, fonte: 'manual', isProjecao: false };
+        }
+      }
+    }
+
+    // 2. REGRA M+1 DO FISIOFLOW (Ciclo: faturado no mês M cai no caixa do mês M+1)
+    // v173: Usa motor unificado SatelliteConnectors.resolveFisioCaixaMes:
+    // - Competência encerrada: faturamento real realizado (ex.: Nov/2026 -> Dez/2026).
+    // - Competência em andamento: realizado + agendamentos previstos (ganhoPossivel).
+    // - Competências futuras (2027+): agenda do mês se já populada, ou projeção recorrente dos pacientes ativos.
+    if (satFisio && typeof SatelliteConnectors !== 'undefined' && typeof SatelliteConnectors.resolveFisioCaixaMes === 'function') {
+      return SatelliteConnectors.resolveFisioCaixaMes(satFisio, ano, mes);
+    }
+
+    // Fallback mínimo caso SatelliteConnectors não esteja carregado
     const curMIdx = MONTH_NAMES.indexOf(mes);
     let prevMIdx = curMIdx - 1;
     let prevYear = parseInt(ano, 10);
@@ -1531,30 +1559,32 @@ const MatrixApp = (function () {
       prevYear -= 1;
     }
     const prevYm = `${prevYear}-${String(prevMIdx + 1).padStart(2, '0')}`;
-
-    // 1. Override manual explícito no mês pelo usuário
-    if (monthData.scarlet && monthData.scarlet.ganhosManual != null && monthData.scarlet.ganhosManual !== '') {
-      const manual = parseFloat(monthData.scarlet.ganhosManual);
-      if (!isNaN(manual) && manual > 0) return manual;
-    }
-
-    // 2. REGRA M+1 DO FISIOFLOW (Ciclo: faturado no mês M cai no caixa do mês M+1)
-    // v121: nada de 3.700/1.140/995 fixos. O valor vem de satellites.fisioflow.ganhosPorMes,
-    // que é recalculado a cada puxão do app de fisioterapia (novas sessões/pagamentos entram).
-    const satFisio = (state.satellites && state.satellites.fisioflow) || null;
-
     if (satFisio && satFisio.ganhosPorMes && satFisio.ganhosPorMes[prevYm]) {
       const g = satFisio.ganhosPorMes[prevYm];
       const totalFaturado = parseFloat(g.total);
       const realFaturado = (parseFloat(g.realizado) || 0) + (parseFloat(g.aReceber) || 0);
       const valor = !isNaN(totalFaturado) && totalFaturado > 0 ? totalFaturado : realFaturado;
-      if (valor > 0) return valor;
+      if (valor > 0) return { valor, fonte: 'real_fechado', prevYm, isProjecao: false };
     }
 
-    // 3. Sem satélite e sem override manual, não há valor real a exibir.
-    // (O antigo fallback usava monthData.scarlet.ganhos, que podia carregar 995/1140 de
-    //  calibrações antigas e mascarar a falta de sincronização.)
-    return 0;
+    return { valor: 0, fonte: 'indisponivel', prevYm, isProjecao: false };
+  }
+
+  function getGanhosScarletMes(ano, mes) {
+    return getGanhosScarletInfoMes(ano, mes).valor || 0;
+  }
+
+  // v173: Mantém eventual receita automática rec_fisio_* sincronizada com o app Atendimentos
+  function syncReceitaFisioComSatelite(ano, mes, monthData) {
+    if (!monthData || !Array.isArray(monthData.receitas)) return;
+    if (monthData.scarlet && monthData.scarlet.ganhosManualExplicito === true) return;
+    const fisioVal = getGanhosScarletMes(ano, mes);
+    if (!(fisioVal > 0)) return;
+    monthData.receitas.forEach(r => {
+      if (r && typeof r === 'object' && !r.manual && isReceitaFisioFlowBase(r) && String(r.id || '').startsWith('rec_fisio_')) {
+        r.valor = fisioVal;
+      }
+    });
   }
 
   // Outras Rendas da Scarlet (além do atendimento fisioterapêutico, ex: "Pgt sheila", consultoria, etc.)
@@ -3003,6 +3033,10 @@ const MatrixApp = (function () {
     const nextMesNome = MONTH_NAMES[nextMIdx];
 
     const satFisioFlow = (state.satellites && state.satellites.fisioflow) || null;
+    const nowRef = new Date();
+    const curRealYM = `${nowRef.getFullYear()}-${String(nowRef.getMonth() + 1).padStart(2, '0')}`;
+    const fisioCaixaInfo = getGanhosScarletInfoMes(currentYear, currentMonth);
+    const projRecorrenteFisio = (satFisioFlow && parseFloat(satFisioFlow.projecaoMensalRecorrente || satFisioFlow.capacidadeMensalRecorrente)) || 0;
 
     let fisioRealizadoAtual = 0;
     let fisioPrevistoAtual = 0;
@@ -3013,10 +3047,15 @@ const MatrixApp = (function () {
       fisioRealizadoAtual = (parseFloat(gMes.total) || parseFloat(gMes.realizado) || 0);
       fisioPrevistoAtual = (parseFloat(gMes.previsto) || 0);
       fisioSessoesAtual = parseInt(gMes.sessoes, 10) || 0;
-    } else if (selectedYM === '2026-11' && satFisioFlow && !satFisioFlow.semente) {
+      if (selectedYM > curRealYM && projRecorrenteFisio > 0 && (fisioRealizadoAtual + fisioPrevistoAtual) < projRecorrenteFisio * 0.5) {
+        fisioPrevistoAtual = projRecorrenteFisio;
+      }
+    } else if (selectedYM === curRealYM && satFisioFlow && !satFisioFlow.semente) {
       fisioRealizadoAtual = parseFloat(satFisioFlow.mesAtualTotal) || 0;
       fisioPrevistoAtual = parseFloat(satFisioFlow.mesAtualPrevisto) || 0;
       fisioSessoesAtual = parseInt(satFisioFlow.totalAtendimentosRegistrados, 10) || 0;
+    } else if (selectedYM > curRealYM && projRecorrenteFisio > 0) {
+      fisioPrevistoAtual = projRecorrenteFisio;
     }
 
     const temFisioReal = !!satFisioFlow && !satFisioFlow.semente;
@@ -3043,16 +3082,22 @@ const MatrixApp = (function () {
     if (elAtual) smoothSetText(elAtual, temFisioReal ? formatBRL(fisioRealizadoAtual) : '—');
 
     const elPrevisto = document.getElementById('topScarletGanhosPrevistoVal');
-    if (elPrevisto) smoothSetText(elPrevisto, temFisioReal ? formatBRL(fisioPrevistoAtual) : '—');
+    if (elPrevisto) smoothSetText(elPrevisto, (temFisioReal || fisioPrevistoAtual > 0) ? formatBRL(fisioPrevistoAtual) : '—');
 
     const elFisioLabel = document.getElementById('topScarletGanhosFisioLabel');
     if (elFisioLabel) {
-      elFisioLabel.textContent = `🩺 (+) Caixa Fisio do Mês (M+1 • ${prevMesAbbr}):`;
+      const sufixoProj = fisioCaixaInfo && fisioCaixaInfo.isProjecao ? ' • Prev.' : '';
+      elFisioLabel.textContent = `🩺 (+) Caixa Fisio do Mês (M+1 • ${prevMesAbbr}${sufixoProj}):`;
     }
 
     const elFisioRow = document.getElementById('topScarletGanhosFisioRow');
     if (elFisioRow) {
-      elFisioRow.title = `Valor faturado no mês anterior (${prevMesNome}/${prevYear}) e creditado no caixa de ${currentMonth}/${currentYear} (Regra M+1).`;
+      const detalheFonte = fisioCaixaInfo && fisioCaixaInfo.fonte === 'real_mais_previsto'
+        ? 'Realizado + agendamentos previstos'
+        : (fisioCaixaInfo && fisioCaixaInfo.fonte === 'projecao_recorrente'
+          ? 'Projeção recorrente dos pacientes ativos no app Atendimentos'
+          : 'Faturamento realizado');
+      elFisioRow.title = `${detalheFonte} em ${prevMesNome}/${prevYear}, creditado no caixa de ${currentMonth}/${currentYear} (Regra M+1).`;
     }
 
     const topScarletFisioVal = document.getElementById('topScarletGanhosFisioVal');
@@ -3353,6 +3398,7 @@ const MatrixApp = (function () {
     } else if (tipo === 'ganhos') {
       titleEl.innerHTML = `📥 Detalhamento de Ganhos (${periodLabel})`;
       syncReceitaSalarioComHolerite(currentYear, currentMonth, monthData);
+      syncReceitaFisioComSatelite(currentYear, currentMonth, monthData);
       const todasReceitas = (monthData.receitas && monthData.receitas.length > 0)
         ? JSON.parse(JSON.stringify(monthData.receitas))
         : [];
@@ -5310,6 +5356,7 @@ ${avisoPendente}
     // Render Receitas / Ganhos Table Body & Termômetro
     const benAtual = getBeneficiosCreditoMes(currentYear, currentMonth);
     const holeriteMesAtual = syncReceitaSalarioComHolerite(currentYear, currentMonth, monthData);
+    syncReceitaFisioComSatelite(currentYear, currentMonth, monthData);
     (monthData.receitas || []).forEach(r => {
       if (isItemVR(r) && !r.manual && isSeedBenefitId(r.id)) {
         r.valor = benAtual.vrBase != null ? benAtual.vrBase : benAtual.vr;
@@ -10340,6 +10387,15 @@ function onModalCategoriaChange(catVal) {
 
     setVal('saldosSalMatheus', salMatheus);
     setVal('saldosGanhosScarlet', ganhosScarlet);
+    const elSaldosFisio = document.getElementById('saldosGanhosScarlet');
+    if (elSaldosFisio) {
+      const satFisioAtual = (state.satellites && state.satellites.fisioflow) || null;
+      const autoFisioInfo = (satFisioAtual && typeof SatelliteConnectors !== 'undefined' && SatelliteConnectors.resolveFisioCaixaMes)
+        ? SatelliteConnectors.resolveFisioCaixaMes(satFisioAtual, saldosModalTargetAno, saldosModalTargetMes)
+        : { valor: ganhosScarlet };
+      elSaldosFisio.dataset.autoVal = String(autoFisioInfo.valor || 0);
+      elSaldosFisio.dataset.initialVal = String(ganhosScarlet || 0);
+    }
     setVal('saldosOutrasRendasScarlet', outrasRendasScarlet > 0 ? outrasRendasScarlet : '');
     setVal('saldosDescOutrasRendasScarlet', descOutrasScarlet || (saldosModalTargetAno === '2026' && saldosModalTargetMes === 'Novembro' ? 'Receitas da irmã' : 'Outras Rendas Scarlet'));
     setVal('saldosVa', va);
@@ -10413,10 +10469,24 @@ function onModalCategoriaChange(catVal) {
     if (!state.config) state.config = {};
     state.config.nomeEstudio = novoNomeEst;
 
-    // Atualiza scarlet no mês
+    // Atualiza scarlet no mês (v173: só grava ganhosManual se o usuário realmente alterou o campo Fisio em relação ao satélite)
     if (!monthData.scarlet) monthData.scarlet = {};
-    monthData.scarlet.ganhos = ganhosScarlet;
-    monthData.scarlet.ganhosManual = ganhosScarlet;
+    const elSaldosFisioSave = document.getElementById('saldosGanhosScarlet');
+    const rawFisioInput = elSaldosFisioSave ? String(elSaldosFisioSave.value || '').trim() : '';
+    const autoFisioVal = elSaldosFisioSave && elSaldosFisioSave.dataset.autoVal != null
+      ? parseFloat(elSaldosFisioSave.dataset.autoVal)
+      : NaN;
+    const usuarioAlterouFisio = rawFisioInput !== '' && (isNaN(autoFisioVal) || Math.abs(ganhosScarlet - autoFisioVal) > 0.01);
+
+    if (usuarioAlterouFisio && ganhosScarlet > 0) {
+      monthData.scarlet.ganhos = ganhosScarlet;
+      monthData.scarlet.ganhosManual = ganhosScarlet;
+      monthData.scarlet.ganhosManualExplicito = true;
+    } else {
+      delete monthData.scarlet.ganhosManual;
+      delete monthData.scarlet.ganhosManualExplicito;
+      monthData.scarlet.ganhos = !isNaN(autoFisioVal) && autoFisioVal > 0 ? autoFisioVal : ganhosScarlet;
+    }
     monthData.scarlet.outrasRendas = outrasRendasScarlet;
     monthData.scarlet.outrasRendasManual = outrasRendasScarlet;
     monthData.scarlet.descOutrasRendas = descOutrasScarlet;
@@ -10496,6 +10566,9 @@ function onModalCategoriaChange(catVal) {
     }
 
     // Ganhos Scarlet - Atendimentos Fisioterapia
+    const valorFisioEfetivo = (monthData.scarlet && monthData.scarlet.ganhosManualExplicito === true)
+      ? ganhosScarlet
+      : getGanhosScarletMes(saldosModalTargetAno, saldosModalTargetMes);
     let recFisio = monthData.receitas.find(r => {
       const n = (r.nome || '').toLowerCase();
       const c = (r.categoria || '').toLowerCase();
@@ -10503,14 +10576,14 @@ function onModalCategoriaChange(catVal) {
       if (n.includes('outras') || n.includes('extra')) return false;
       return n.includes('scarlet') || n.includes('fisio') || n.includes('atendimento');
     });
-    if (ganhosScarlet > 0) {
+    if (valorFisioEfetivo > 0) {
       if (recFisio) {
-        recFisio.valor = ganhosScarlet;
-      } else {
+        recFisio.valor = valorFisioEfetivo;
+      } else if (monthData.scarlet && monthData.scarlet.ganhosManualExplicito === true) {
         monthData.receitas.push({
           id: 'rec_fisio_' + saldosModalTargetMes + '_' + saldosModalTargetAno,
           nome: 'Ganhos Scarlet (Atendimentos)',
-          valor: ganhosScarlet,
+          valor: valorFisioEfetivo,
           categoria: 'Fisio Scarlet',
           conta: 'scarlet_fisio',
           renda: 'ganhos_scarlet',

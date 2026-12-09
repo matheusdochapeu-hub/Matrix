@@ -875,7 +875,7 @@ const MATRIX_SEED_DATA = {
         },
         "scarlet": {
           "gastos": [],
-          "ganhos": 995,
+          "ganhos": 4410,
           "faturaNubank": 1568.05
         },
         "receitas": [

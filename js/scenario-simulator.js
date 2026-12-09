@@ -241,15 +241,20 @@ const ScenarioSimulator = (function () {
       const val = window.MatrixApp.getGanhosScarletMes(sAno, sMes);
       if (typeof val === 'number' && val > 0) return val;
     }
+    const satFisio = (state && state.satellites && state.satellites.fisioflow) || null;
     if (monthData && monthData.scarlet && monthData.scarlet.ganhosManual != null && monthData.scarlet.ganhosManual !== '') {
-      const manual = parseFloat(monthData.scarlet.ganhosManual);
-      if (!isNaN(manual)) return manual;
+      const stale = (typeof SatelliteConnectors !== 'undefined' && SatelliteConnectors.isLegacyStaleFisioManual)
+        ? SatelliteConnectors.isLegacyStaleFisioManual(sAno, sMes, monthData.scarlet, satFisio)
+        : false;
+      if (!stale) {
+        const manual = parseFloat(monthData.scarlet.ganhosManual);
+        if (!isNaN(manual) && manual > 0) return manual;
+      }
     }
-    // Regra estrita M+1 dos Atendimentos para 2026
-    if (ano === '2026' && mesName === 'Outubro') return 3700.00;
-    if (ano === '2026' && mesName === 'Novembro') return 1140.00;
-    if (ano === '2026' && mesName === 'Dezembro') return 995.00;
-    // De Janeiro/2027 em diante: estritamente ZERO (0) se não houver dados no app fonte
+    if (satFisio && typeof SatelliteConnectors !== 'undefined' && typeof SatelliteConnectors.resolveFisioCaixaMes === 'function') {
+      const res = SatelliteConnectors.resolveFisioCaixaMes(satFisio, sAno, sMes);
+      if (res && res.valor > 0) return res.valor;
+    }
     return 0;
   }
 

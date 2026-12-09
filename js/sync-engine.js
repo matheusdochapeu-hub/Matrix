@@ -189,6 +189,7 @@ const SyncEngine = (function () {
             syncError: ff.syncError || null,
             lastAttempt: ff.lastAttempt || null
           };
+          if (ff.semente) sat.fisioflow.semente = true;
         }
         // v140: as faturas também precisam sobreviver ao round-trip. Antes o compact descartava
         // o satélite inteiro e o expand recriava do baseline embutido — por isso "sincronizar"
@@ -739,20 +740,25 @@ const SyncEngine = (function () {
         }
       }
 
-      // v121: o backup antigo não guardava o Atendimentos. Sem preservar o local, toda abertura
-      // apagava os ganhos reais da Scarlet e a tela voltava para os valores de exemplo.
+      // v121/v173: o backup antigo não guardava o Atendimentos (ou podia carregar um baseline semente:true).
+      // Um retrato real (!semente) SEMPRE vence um baseline (semente:true), e entre dois reais vence o mais recente.
       const localFisioSat = currentLocalState && currentLocalState.satellites && currentLocalState.satellites.fisioflow;
       const cloudFisioSat = payloadData.satellites.fisioflow;
       const localFisioTs = localFisioSat && localFisioSat.atualizadoEm ? Date.parse(localFisioSat.atualizadoEm) : 0;
       const cloudFisioTs = cloudFisioSat && cloudFisioSat.atualizadoEm ? Date.parse(cloudFisioSat.atualizadoEm) : 0;
+      const localFisioReal = !!(localFisioSat && !localFisioSat.semente);
+      const cloudFisioReal = !!(cloudFisioSat && !cloudFisioSat.semente);
       if (!cloudFisioSat && localFisioSat) {
         payloadData.satellites.fisioflow = JSON.parse(JSON.stringify(localFisioSat));
       } else if (localFisioSat && cloudFisioSat) {
-        // O snapshot da planilha pode estar mais velho que o último scraping deste aparelho.
-        const localTemSync = localFisioTs > 0;
-        const cloudTemSync = cloudFisioTs > 0;
-        if ((localTemSync && !cloudTemSync) || (localTemSync && cloudTemSync && localFisioTs > cloudFisioTs)) {
+        if (localFisioReal && !cloudFisioReal) {
           payloadData.satellites.fisioflow = JSON.parse(JSON.stringify(localFisioSat));
+        } else if (localFisioReal === cloudFisioReal) {
+          const localTemSync = localFisioTs > 0;
+          const cloudTemSync = cloudFisioTs > 0;
+          if ((localTemSync && !cloudTemSync) || (localTemSync && cloudTemSync && localFisioTs > cloudFisioTs)) {
+            payloadData.satellites.fisioflow = JSON.parse(JSON.stringify(localFisioSat));
+          }
         }
       }
       // MERGE INTELIGENTE E NÃO-DESTRUTIVO DE DIÁRIOS E LANÇAMENTOS LOCAIS:

@@ -214,6 +214,11 @@ const SatelliteConnectors = (function () {
   // ========================================================
   // 1. PARSER FISIOFLOW (Scarlet)
   // ========================================================
+  const MONTH_NAMES_BR = [
+    'Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho',
+    'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro'
+  ];
+
   const BASELINE_FISIO = {
     origem: 'Atendimentos',
     semente: true,
@@ -221,18 +226,114 @@ const SatelliteConnectors = (function () {
     ganhosPorMes: {
       '2026-08': { realizado: 4670, aReceber: 0, previsto: 0, sessoes: 51, total: 4670, ganhoPossivel: 4670 },
       '2026-09': { realizado: 3700, aReceber: 0, previsto: 0, sessoes: 40, total: 3700, ganhoPossivel: 3700 },
-      '2026-10': { realizado: 950, aReceber: 190, previsto: 0, sessoes: 13, total: 1140, ganhoPossivel: 1140 },
-      '2026-11': { realizado: 0, aReceber: 995, previsto: 3810, sessoes: 11, total: 995, ganhoPossivel: 4805 }
+      '2026-10': { realizado: 1140, aReceber: 0, previsto: 0, sessoes: 13, total: 1140, ganhoPossivel: 1140 },
+      '2026-11': { realizado: 3690, aReceber: 720, previsto: 0, sessoes: 49, total: 4410, ganhoPossivel: 4410 },
+      '2026-12': { realizado: 0, aReceber: 1605, previsto: 4045, sessoes: 18, total: 1605, ganhoPossivel: 5650 }
     },
-    totalHistoricoRecebido: 10505.00,
-    mesAtualTotal: 995.00,
-    mesAtualPrevisto: 3810.00,
-    ganhoPossivelMes: 4805.00,
+    totalHistoricoRecebido: 13200.00,
+    mesAtualTotal: 1605.00,
+    mesAtualPrevisto: 4045.00,
+    ganhoPossivelMes: 5650.00,
     capacidadeMensalRecorrente: 5080.00,
     projecaoMensalRecorrente: 5080.00,
     pacientesAtivos: 8,
-    totalAtendimentosRegistrados: 115
+    totalAtendimentosRegistrados: 171
   };
+
+  function getPrevYearMonth(ano, mes) {
+    const curMIdx = typeof mes === 'number' ? mes : MONTH_NAMES_BR.indexOf(mes);
+    if (curMIdx < 0) return null;
+    let prevMIdx = curMIdx - 1;
+    let prevYear = parseInt(ano, 10);
+    if (isNaN(prevYear)) return null;
+    if (prevMIdx < 0) {
+      prevMIdx = 11;
+      prevYear -= 1;
+    }
+    return `${prevYear}-${String(prevMIdx + 1).padStart(2, '0')}`;
+  }
+
+  // v173: Motor unificado de cálculo do Caixa Fisio M+1 (passado, mês em andamento e meses futuros).
+  // - Competência encerrada (prevYm < curYm): faturamento real realizado/lançado (total = realizado + aReceber).
+  // - Competência em andamento (prevYm === curYm): ganho possível (total realizado + previsto agendado), com fallback na capacidade recorrente.
+  // - Competência futura (prevYm > curYm): agenda do mês se já populada (>= 50% da carteira recorrente); caso contrário projeção recorrente dos pacientes ativos.
+  function resolveFisioCaixaMes(satFisio, ano, mes, refDate = new Date()) {
+    const prevYm = getPrevYearMonth(ano, mes);
+    if (!satFisio || !prevYm) {
+      return { valor: 0, fonte: 'indisponivel', prevYm, isProjecao: false };
+    }
+
+    const now = refDate instanceof Date ? refDate : new Date(refDate || Date.now());
+    const curYm = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+    const g = (satFisio.ganhosPorMes && satFisio.ganhosPorMes[prevYm]) || null;
+    const projecaoRecorrente = parseFloat(satFisio.projecaoMensalRecorrente || satFisio.capacidadeMensalRecorrente) || 0;
+
+    const totalFaturado = g ? (parseFloat(g.total) || 0) : 0;
+    const realFaturado = g ? ((parseFloat(g.realizado) || 0) + (parseFloat(g.aReceber) || 0)) : 0;
+    const faturado = totalFaturado > 0 ? totalFaturado : realFaturado;
+    const previsto = g ? (parseFloat(g.previsto) || 0) : 0;
+    const ganhoPossivel = g
+      ? (parseFloat(g.ganhoPossivel) > 0 ? parseFloat(g.ganhoPossivel) : (faturado + previsto))
+      : 0;
+
+    // 1. Competência já encerrada (ex.: 2026-09 -> Out/26, 2026-10 -> Nov/26, 2026-11 -> Dez/26)
+    if (prevYm < curYm) {
+      return { valor: faturado > 0 ? faturado : 0, fonte: faturado > 0 ? 'real_fechado' : 'sem_dados', prevYm, isProjecao: false };
+    }
+
+    // 2. Competência em andamento (ex.: 2026-12 -> Caixa Jan/2027): realizado + agendamentos previstos
+    if (prevYm === curYm) {
+      if (ganhoPossivel > 0) {
+        return { valor: ganhoPossivel, fonte: previsto > 0 ? 'real_mais_previsto' : 'real_parcial', prevYm, isProjecao: previsto > 0 };
+      }
+      if (projecaoRecorrente > 0) {
+        return { valor: projecaoRecorrente, fonte: 'projecao_recorrente', prevYm, isProjecao: true };
+      }
+      return { valor: 0, fonte: 'sem_dados', prevYm, isProjecao: true };
+    }
+
+    // 3. Competências futuras (ex.: 2027-01+ -> Caixa Fev/2027 a Dez/2027)
+    if (ganhoPossivel > 0) {
+      // Se o mês futuro já tem agenda significativa (>= 50% da carteira recorrente) ou não há projeção recorrente, usa a agenda exata
+      if (!(projecaoRecorrente > 0) || ganhoPossivel >= projecaoRecorrente * 0.5) {
+        return { valor: ganhoPossivel, fonte: 'agenda_futura', prevYm, isProjecao: true };
+      }
+      // Apenas 1-2 agendamentos avulsos pré-lançados: projeta pela carteira ativa recorrente
+      return { valor: projecaoRecorrente, fonte: 'projecao_recorrente', prevYm, isProjecao: true };
+    }
+
+    if (projecaoRecorrente > 0) {
+      return { valor: projecaoRecorrente, fonte: 'projecao_recorrente', prevYm, isProjecao: true };
+    }
+
+    return { valor: 0, fonte: 'sem_dados', prevYm, isProjecao: true };
+  }
+
+  // v173: Detecta valores congelados acidentalmente em scarlet.ganhosManual pelo antigo modal "Editar Saldos"
+  // (que gravava ganhosManual mesmo quando o usuário só editava Outras Rendas, VA/VR ou Fatura).
+  function isLegacyStaleFisioManual(ano, mes, scarletObj, satFisio, refDate = new Date()) {
+    if (!scarletObj || scarletObj.ganhosManual == null || scarletObj.ganhosManual === '') return false;
+    if (scarletObj.ganhosManualExplicito === true) return false;
+    const manual = parseFloat(scarletObj.ganhosManual);
+    if (isNaN(manual) || manual <= 0) return true;
+
+    const key = `${ano}-${mes}`;
+    const legacyValuesByMonth = {
+      '2026-Outubro': [3700],
+      '2026-Novembro': [1140],
+      '2026-Dezembro': [995, 1140, 1245]
+    };
+    const legacyList = legacyValuesByMonth[key] || [];
+    if (legacyList.some(v => Math.abs(manual - v) < 0.01)) return true;
+    if (parseInt(ano, 10) >= 2027 && Math.abs(manual - 1500) < 0.01) return true;
+
+    // Se o satélite real já sincronizou e tem valor atualizado para este mês, um ganhosManual antigo sem flag explícita não pode congelar o satélite
+    if (satFisio && !satFisio.semente) {
+      const auto = resolveFisioCaixaMes(satFisio, ano, mes, refDate);
+      if (auto && auto.valor > 0) return true;
+    }
+    return false;
+  }
 
   function getBaselineFisioData() {
     return JSON.parse(JSON.stringify(BASELINE_FISIO));
@@ -401,10 +502,9 @@ const SatelliteConnectors = (function () {
         pacAtivosCount++;
         const valPadrao = parseFloat(p.ValorPadrao) || 95;
         const freqStr = String(p.FrequenciaSemanal || '');
-        let fNum = 1;
-        if (freqStr.includes('3')) fNum = 3;
-        else if (freqStr.includes('2')) fNum = 2;
-        else if (freqStr.includes('1')) fNum = 1;
+        const freqMatch = freqStr.match(/(\d+)/);
+        const parsedFreq = freqMatch ? parseInt(freqMatch[1], 10) : 1;
+        const fNum = (parsedFreq >= 1 && parsedFreq <= 7) ? parsedFreq : 1;
         capacidadeMensalRecorrente += (valPadrao * fNum * 4);
       }
     });
@@ -1592,6 +1692,38 @@ const SatelliteConnectors = (function () {
     if (!freshState.satellites) freshState.satellites = {};
     Object.assign(freshState.satellites, state.satellites);
     freshState.satellites.lastScraped = new Date().toISOString();
+
+    // v173: Ao receber dados reais do app Atendimentos, destrava eventuais ganhosManual legados (ex.: 995 em Dez/2026)
+    // e sincroniza a receita automática rec_fisio_* com o valor atualizado.
+    const syncedFisio = freshState.satellites.fisioflow;
+    if (syncedFisio && !syncedFisio.semente && freshState.anos) {
+      Object.keys(freshState.anos).forEach(ano => {
+        const anoObj = freshState.anos[ano];
+        if (!anoObj || typeof anoObj !== 'object') return;
+        Object.keys(anoObj).forEach(mes => {
+          const md = anoObj[mes];
+          if (!md || typeof md !== 'object') return;
+          if (md.scarlet && isLegacyStaleFisioManual(ano, mes, md.scarlet, syncedFisio)) {
+            delete md.scarlet.ganhosManual;
+            delete md.scarlet.ganhosManualExplicito;
+          }
+          if (!md.scarlet || md.scarlet.ganhosManualExplicito !== true) {
+            const resFisio = resolveFisioCaixaMes(syncedFisio, ano, mes);
+            if (md.scarlet && resFisio && resFisio.valor > 0) {
+              md.scarlet.ganhos = resFisio.valor;
+            }
+            if (Array.isArray(md.receitas) && resFisio && resFisio.valor > 0) {
+              md.receitas.forEach(r => {
+                if (r && typeof r === 'object' && !r.manual && String(r.id || '').startsWith('rec_fisio_')) {
+                  r.valor = resFisio.valor;
+                }
+              });
+            }
+          }
+        });
+      });
+    }
+
     MatrixDB.saveState(freshState, 'satellite_scrape', { skipCloudSync: true });
     localStorage.setItem(STORAGE_KEYS.lastScraped, freshState.satellites.lastScraped);
 
@@ -1605,6 +1737,8 @@ const SatelliteConnectors = (function () {
     saveSatelliteConfig,
     getBaselineFisioData,
     processFisioData,
+    resolveFisioCaixaMes,
+    isLegacyStaleFisioManual,
     processFaturasData,
     faturasSnapshotTs,
     mergeFaturasSnapshots,
