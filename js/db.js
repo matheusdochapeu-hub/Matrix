@@ -45,7 +45,7 @@ const MatrixDB = (function () {
       'total', 'totais', 'subtotal', 'sub-total', 'sub total', 'gastos',
       'total gastos fixos', 'total gastos variaveis', 'total outros gastos',
       'subtotal gastos', 'subtotal ganhos', 'ganhos - gastos',
-      'soma', 'saldo final', 'resumo', 'ideal', 'investimentos'
+      'soma', 'saldo final', 'resumo', 'ideal'
     ];
     if (exactForbidden.includes(n)) return true;
     if (/^(total|totais|subtotal|sub-total|sub\s+total|gastos)\b/i.test(n)) return true;

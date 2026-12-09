@@ -244,3 +244,25 @@ test('Nuvem v160: migra URL legada de célula única (AKfycbySx...) e compacta/e
   assert.deepEqual(Array.from(novExp.scarlet.gastos), []);
   assert.equal(novExp.scarlet.faturaNubank, 4883.05);
 });
+
+test('Gastos Scarlet: lançamento com nome "Investimentos" não é descartado por isSummaryOrTotalItem (v174)', async () => {
+  const MatrixDB = carregarModulo('db.js', 'MatrixDB');
+  await new Promise((r) => setTimeout(r, 30));
+
+  MatrixDB.addTransaction('2026', 'Dezembro', 'fixo', {
+    nome: 'Investimentos',
+    valor: 100,
+    categoria: 'Investimentos Scarlet',
+    conta: 'scarlet_fisio',
+    renda: 'ganhos_scarlet',
+    titular: 'scarlet',
+    dataPrevista: '2026-12-06',
+    pago: true
+  });
+
+  const dez = MatrixDB.getMonth('2026', 'Dezembro');
+  const encontrado = dez.fixos.find((it) => it && it.nome === 'Investimentos' && it.titular === 'scarlet');
+  assert.ok(encontrado, 'O gasto "Investimentos" da Scarlet deve permanecer salvo após getMonth/sanitizeState');
+  assert.equal(encontrado.valor, 100);
+  assert.equal(encontrado.pago, true);
+});
