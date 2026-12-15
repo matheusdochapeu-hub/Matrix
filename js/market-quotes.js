@@ -485,11 +485,168 @@ const MarketQuotes = (function () {
 
   function ultimoErroMsg() { return ultimoErro; }
 
+  // ---------------------------------------------------------------- Tesouro Renda+ 2055 (v175)
+  const TESOURO_TD_URL = 'https://www.tesourodireto.com.br/titulos/precos-e-taxas.htm';
+
+  function parseNumeroBR(str) {
+    if (str == null) return NaN;
+    const limpo = String(str).replace(/R\$/gi, '').replace(/\s+/g, '').replace(/\./g, '').replace(',', '.');
+    return parseFloat(limpo);
+  }
+
+  function parseTesouroRenda2055FromText(texto) {
+    if (!texto) return null;
+    const linhas = String(texto).split(/\r?\n/);
+    let linhaAlvo = linhas.find(l => /renda\+/i.test(l) && /\b2055\b/.test(l));
+    if (!linhaAlvo) {
+      linhaAlvo = linhas.find(l => /renda\+/i.test(l) && /15\/12\/2074/.test(l));
+    }
+    if (!linhaAlvo) {
+      const idx = String(texto).search(/Tesouro\s+RendA\+\s+Aposentadoria\s+Extra\s+2055/i);
+      if (idx !== -1) linhaAlvo = String(texto).slice(idx, idx + 280);
+    }
+    if (!linhaAlvo) return null;
+
+    const taxaMatch = linhaAlvo.match(/IPCA\s*\+\s*([0-9]{1,2}[,\.][0-9]{2})\s*%/i) || linhaAlvo.match(/([0-9]{1,2},[0-9]{2})\s*%/);
+    const valores = Array.from(linhaAlvo.matchAll(/R\$\s*([0-9]{1,3}(?:\.[0-9]{3})*,[0-9]{2}|[0-9]+,[0-9]{2})/gi))
+      .map(m => parseNumeroBR(m[1]))
+      .filter(v => isFinite(v) && v > 0);
+
+    if (!taxaMatch || !valores.length) return null;
+    const taxa = parseNumeroBR(taxaMatch[1]);
+    // Na tabela do Tesouro Direto aparecem 2 valores: Investimento Mínimo (~1% do PU, ex.: R$ 3,80) e Preço Unitário (ex.: R$ 380,35).
+    const pu = valores.length >= 2 ? Math.max(...valores) : valores[0];
+    const investMin = valores.length >= 2 ? Math.min(...valores) : Math.round((pu / 100) * 100) / 100;
+    if (!isFinite(taxa) || taxa <= 0 || !isFinite(pu) || pu < 50) return null;
+
+    return {
+      titulo: 'Tesouro RendA+ Aposentadoria Extra 2055',
+      pu: Math.round(pu * 100) / 100,
+      taxa: Math.round(taxa * 100) / 100,
+      investMin: Math.round(investMin * 100) / 100,
+      vencimento: '15/12/2074',
+      fonte: 'Tesouro Direto (ao vivo)',
+      aoVivo: true,
+      atualizadoEm: new Date().toISOString()
+    };
+  }
+
+  function parseTesouroRenda2055FromCsv(csvText) {
+    if (!csvText) return null;
+    const linhas = String(csvText).split(/\r?\n/);
+    let melhor = null;
+    let melhorDataNum = -1;
+    for (let i = 0; i < linhas.length; i++) {
+      const l = linhas[i];
+      if (!l || !/renda\+/i.test(l) || !l.includes('15/12/2074')) continue;
+      const cols = l.split(';');
+      if (cols.length < 6) continue;
+      const dataBase = (cols[2] || '').trim(); // DD/MM/AAAA
+      const p = dataBase.split('/');
+      const dataNum = p.length === 3 ? parseInt(`${p[2]}${p[1]}${p[0]}`, 10) : 0;
+      const taxa = parseNumeroBR(cols[3]); // Taxa Compra Manha
+      const pu = parseNumeroBR(cols[5]);   // PU Compra Manha
+      if (!isFinite(taxa) || taxa <= 0 || !isFinite(pu) || pu < 50) continue;
+      if (dataNum > melhorDataNum) {
+        melhorDataNum = dataNum;
+        melhor = {
+          titulo: 'Tesouro RendA+ Aposentadoria Extra 2055',
+          pu: Math.round(pu * 100) / 100,
+          taxa: Math.round(taxa * 100) / 100,
+          investMin: Math.round((pu / 100) * 100) / 100,
+          vencimento: '15/12/2074',
+          dataBase,
+          fonte: 'Tesouro Transparente (Oficial)',
+          aoVivo: false,
+          atualizadoEm: new Date().toISOString()
+        };
+      }
+    }
+    return melhor;
+  }
+
+  function isLegacyTesouroFallback(q) {
+    if (!q) return true;
+    const pu = parseFloat(q.pu);
+    const taxa = parseFloat(q.taxa);
+    if (!isFinite(pu) || pu < 50 || !isFinite(taxa) || taxa <= 0) return true;
+    return Math.abs(pu - 466.07) < 0.01 && Math.abs(taxa - 6.50) < 0.01;
+  }
+
+  async function buscarTesouroRenda2055(force = false) {
+    // 1. Tempo real direto da página oficial do Tesouro Direto via ponte CORS r.jina.ai
+    try {
+      const controller = (typeof AbortController !== 'undefined') ? new AbortController() : null;
+      const timer = controller ? setTimeout(() => controller.abort(), 11000) : null;
+      const urlLive = 'https://r.jina.ai/' + TESOURO_TD_URL + (force ? ('?_=' + Date.now()) : '');
+      const res = await fetch(urlLive, {
+        headers: { Accept: 'text/plain' },
+        cache: 'no-store',
+        ...(controller ? { signal: controller.signal } : {})
+      });
+      if (timer) clearTimeout(timer);
+      if (res.ok) {
+        const txt = await res.text();
+        const parsed = parseTesouroRenda2055FromText(txt);
+        if (parsed) return parsed;
+      }
+    } catch (e) {}
+
+    // 2. Fallback rápido via data/quotes.json (branch `quotes` atualizada pelo GitHub Actions / local)
+    const jsonUrls = [RAW_QUOTES_URL + '?_=' + Date.now(), 'data/quotes.json?_=' + Date.now()];
+    for (const u of jsonUrls) {
+      try {
+        const res = await fetch(u, { cache: 'no-store' });
+        if (!res.ok) continue;
+        const json = await res.json();
+        const td = json && json.tesouroRenda2055;
+        if (td && !isLegacyTesouroFallback(td)) {
+          return Object.assign({}, td, {
+            pu: Math.round(parseFloat(td.pu) * 100) / 100,
+            taxa: Math.round(parseFloat(td.taxa) * 100) / 100,
+            fonte: td.fonte || 'Tesouro Direto (GitHub Actions)',
+            atualizadoEm: td.atualizadoEm || json.geradoEm || new Date().toISOString()
+          });
+        }
+      } catch (e) {}
+    }
+
+    // 3. Fallback via Apps Script do Matrix (ignora se ainda estiver na versão legada 466,07 / 6,50)
+    try {
+      const cfg = config();
+      if (cfg && cfg.cloudUrl) {
+        const sep = cfg.cloudUrl.includes('?') ? '&' : '?';
+        const target = `${cfg.cloudUrl}${sep}action=get_tesouro_2055&token=${encodeURIComponent(cfg.cloudToken || '')}&_t=${Date.now()}`;
+        const controller = (typeof AbortController !== 'undefined') ? new AbortController() : null;
+        const timer = controller ? setTimeout(() => controller.abort(), 9000) : null;
+        const res = await fetch(target, {
+          method: 'GET',
+          mode: 'cors',
+          credentials: 'omit',
+          cache: 'no-store',
+          ...(controller ? { signal: controller.signal } : {})
+        });
+        if (timer) clearTimeout(timer);
+        if (res.ok) {
+          const json = await res.json();
+          if (json && json.success && json.data && !isLegacyTesouroFallback(json.data)) {
+            return json.data;
+          }
+        }
+      }
+    } catch (e) {}
+
+    return null;
+  }
+
   return {
     tickerDe,
     tickersDaCarteira,
     buscarQuotes,
     buscarQuotesAoVivo,
+    parseTesouroRenda2055FromText,
+    parseTesouroRenda2055FromCsv,
+    buscarTesouroRenda2055,
     sincronizar,
     autoSincronizarFechamentos,
     resumo,

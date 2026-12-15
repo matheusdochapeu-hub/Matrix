@@ -11837,74 +11837,88 @@ Considerando as taxas de mercado atuais (**IPCA + 6,0% a.a.** e **IPCA + 6,5% a.
   }
 
   const TESOURO_2055_QUOTE_KEY = 'matrix_tesouro_2055_quote';
+  const TESOURO_2055_CACHE_VER = 2;
 
   async function atualizarCotacaoTesouro2055(force = false) {
     const lbl = document.getElementById('sim2055QuoteLabel');
-    if (!force) {
-      try {
-        const cached = localStorage.getItem(TESOURO_2055_QUOTE_KEY);
-        if (cached) {
-          const parsed = JSON.parse(cached);
-          const ageHours = (Date.now() - (parsed.timestamp || 0)) / (1000 * 60 * 60);
-          if (ageHours < 24 && parsed.pu && parsed.taxa) {
-            aplicarCotacaoTesouroNoSimulador(parsed);
-            return parsed;
-          }
-        }
-      } catch (e) {}
-    }
+    let lastValidCache = null;
 
-    if (lbl) lbl.textContent = 'Consultando Tesouro Direto... ⏳';
-
-    let quote = null;
     try {
-      const cfg = typeof SyncEngine !== 'undefined' ? SyncEngine.getConfig() : null;
-      if (cfg && cfg.cloudUrl) {
-        const sep = cfg.cloudUrl.includes('?') ? '&' : '?';
-        const target = `${cfg.cloudUrl}${sep}action=get_tesouro_2055&token=${encodeURIComponent(cfg.cloudToken)}&_t=${Date.now()}`;
-        const res = await fetch(target, { method: 'GET', mode: 'cors', credentials: 'omit', cache: 'no-store' });
-        if (res.ok) {
-          const json = await res.json();
-          if (json && json.success && json.data) {
-            quote = json.data;
+      const cached = localStorage.getItem(TESOURO_2055_QUOTE_KEY);
+      if (cached) {
+        const parsed = JSON.parse(cached);
+        const isLegacy = Math.abs((parseFloat(parsed.pu) || 0) - 466.07) < 0.01 && Math.abs((parseFloat(parsed.taxa) || 0) - 6.50) < 0.01;
+        if (!isLegacy && parsed.cacheVer === TESOURO_2055_CACHE_VER && parsed.pu && parsed.taxa) {
+          lastValidCache = parsed;
+          if (!force) {
+            const ageHours = (Date.now() - (parsed.timestamp || 0)) / (1000 * 60 * 60);
+            if (ageHours < 4) {
+              aplicarCotacaoTesouroNoSimulador(parsed, false);
+              return parsed;
+            }
           }
         }
       }
-    } catch (err) {}
-
-    if (!quote || !quote.pu) {
-      quote = {
-        pu: 466.07,
-        taxa: 6.50,
-        fonte: 'Tesouro Direto (Oficial)',
-        timestamp: Date.now(),
-        dataStr: new Date().toLocaleDateString('pt-BR')
-      };
-    } else {
-      quote.timestamp = Date.now();
-      quote.dataStr = new Date().toLocaleDateString('pt-BR');
-    }
-
-    try {
-      localStorage.setItem(TESOURO_2055_QUOTE_KEY, JSON.stringify(quote));
     } catch (e) {}
 
-    aplicarCotacaoTesouroNoSimulador(quote);
-    return quote;
+    if (lbl) lbl.textContent = 'Consultando Tesouro Direto ao vivo... ⏳';
+
+    let quote = null;
+    if (typeof MarketQuotes !== 'undefined' && typeof MarketQuotes.buscarTesouroRenda2055 === 'function') {
+      quote = await MarketQuotes.buscarTesouroRenda2055(force);
+    }
+
+    if (quote && quote.pu && quote.taxa) {
+      const agora = new Date();
+      quote.timestamp = Date.now();
+      quote.cacheVer = TESOURO_2055_CACHE_VER;
+      quote.dataStr = quote.dataBase
+        ? quote.dataBase
+        : `${agora.toLocaleDateString('pt-BR')} ${agora.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}`;
+
+      try {
+        localStorage.setItem(TESOURO_2055_QUOTE_KEY, JSON.stringify(quote));
+      } catch (e) {}
+
+      aplicarCotacaoTesouroNoSimulador(quote, force);
+      return quote;
+    }
+
+    // Sem conexão / provedores indisponíveis: nunca fingir data de hoje com valor velho hardcoded
+    if (lastValidCache) {
+      const fallbackCache = Object.assign({}, lastValidCache, { offline: true });
+      aplicarCotacaoTesouroNoSimulador(fallbackCache, false);
+      return fallbackCache;
+    }
+
+    if (lbl) {
+      lbl.textContent = '⚠️ Não foi possível consultar agora. Você pode informar PU e Taxa manualmente abaixo.';
+    }
+    return null;
   }
 
-  function aplicarCotacaoTesouroNoSimulador(quote) {
+  function aplicarCotacaoTesouroNoSimulador(quote, forceUpdateInputs = false) {
     const lbl = document.getElementById('sim2055QuoteLabel');
-    if (lbl) {
-      lbl.textContent = `PU ${formatBRL(quote.pu)} • Taxa: IPCA + ${quote.taxa.toString().replace('.', ',')}% a.a. (${quote.dataStr || 'Hoje'})`;
+    if (lbl && quote) {
+      const taxaFmt = Number(quote.taxa).toFixed(2).replace('.', ',');
+      const sufixo = quote.offline
+        ? `offline • último cache ${quote.dataStr || ''}`
+        : `${quote.dataStr || 'Hoje'}${quote.aoVivo ? ' • ao vivo' : ''}`;
+      lbl.textContent = `PU ${formatBRL(quote.pu)} • Taxa: IPCA + ${taxaFmt}% a.a. (${sufixo})`;
     }
     const inpPu = document.getElementById('sim2055ValorTitulo');
-    if (inpPu && (!inpPu.value || inpPu.value === '466.07' || inpPu.value === '465.67')) {
-      inpPu.value = quote.pu;
+    const prevAutoPu = inpPu ? inpPu.dataset.autoQuotePu : '';
+    const isDefaultPu = !inpPu || !inpPu.value || ['466.07', '465.67', '380.35', prevAutoPu].includes(String(inpPu.value));
+    if (inpPu && (forceUpdateInputs || isDefaultPu)) {
+      inpPu.value = Number(quote.pu).toFixed(2);
+      inpPu.dataset.autoQuotePu = inpPu.value;
     }
     const inpTaxa = document.getElementById('sim2055TaxaReal');
-    if (inpTaxa && (!inpTaxa.value || inpTaxa.value === '6.5' || inpTaxa.value === '6.45')) {
-      inpTaxa.value = quote.taxa;
+    const prevAutoTaxa = inpTaxa ? inpTaxa.dataset.autoQuoteTaxa : '';
+    const isDefaultTaxa = !inpTaxa || !inpTaxa.value || ['6.5', '6.50', '6.45', '7.15', prevAutoTaxa].includes(String(inpTaxa.value));
+    if (inpTaxa && (forceUpdateInputs || isDefaultTaxa)) {
+      inpTaxa.value = Number(quote.taxa).toFixed(2);
+      inpTaxa.dataset.autoQuoteTaxa = inpTaxa.value;
     }
     recalcularSimulador2055();
   }

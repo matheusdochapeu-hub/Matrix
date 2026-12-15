@@ -364,8 +364,9 @@ function doGet(e) {
     if (action === "get_tesouro_2055" || action === "tesouro_2055") {
       var quote = fetchTesouroRenda2055();
       return jsonResponse({
-        success: true,
+        success: !!quote,
         data: quote,
+        error: quote ? null : "Cotação do Tesouro Direto indisponível no momento",
         timestamp: new Date().toISOString()
       }, e);
     }
@@ -635,25 +636,37 @@ function doPost(e) {
 }
 
 function fetchTesouroRenda2055() {
+  function parseBr_(s) {
+    return parseFloat(String(s || "").replace(/R\$/gi, "").replace(/\s+/g, "").replace(/\./g, "").replace(",", "."));
+  }
   try {
-    var url = "https://www.tesourodireto.com.br/produtos/dados-sobre-titulos/rendimento-dos-titulos";
-    var res = UrlFetchApp.fetch(url, { muteHttpExceptions: true, followRedirects: true });
+    var url = "https://r.jina.ai/https://www.tesourodireto.com.br/titulos/precos-e-taxas.htm";
+    var res = UrlFetchApp.fetch(url, { muteHttpExceptions: true, followRedirects: true, headers: { Accept: "text/plain" } });
     if (res.getResponseCode() === 200) {
-      var html = res.getContentText();
-      var idx = html.indexOf("2055");
-      if (idx !== -1) {
-        var snippet = html.substring(Math.max(0, idx - 200), idx + 400);
-        var puMatch = snippet.match(/R\$\s*([0-9]{2,4}[,\.][0-9]{2})/);
-        var taxaMatch = snippet.match(/([0-9],[0-9]{2})%/);
-        if (puMatch) {
-          var pu = parseFloat(puMatch[1].replace(".", "").replace(",", "."));
-          var taxa = taxaMatch ? parseFloat(taxaMatch[1].replace(",", ".")) : 6.50;
-          return { pu: pu, taxa: taxa, fonte: "Tesouro Direto", atualizadoEm: new Date().toISOString() };
+      var lines = res.getContentText().split(/\r?\n/);
+      for (var i = 0; i < lines.length; i++) {
+        var line = lines[i];
+        if (/renda\+/i.test(line) && (/\b2055\b/.test(line) || line.indexOf("15/12/2074") !== -1)) {
+          var taxaMatch = line.match(/IPCA\s*\+\s*([0-9]{1,2}[,\.][0-9]{2})\s*%/i) || line.match(/([0-9]{1,2},[0-9]{2})\s*%/);
+          var vals = [];
+          var reVal = /R\$\s*([0-9]{1,3}(?:\.[0-9]{3})*,[0-9]{2}|[0-9]+,[0-9]{2})/gi;
+          var m;
+          while ((m = reVal.exec(line)) !== null) {
+            var v = parseBr_(m[1]);
+            if (!isNaN(v) && v > 0) vals.push(v);
+          }
+          if (taxaMatch && vals.length > 0) {
+            var pu = vals.length >= 2 ? Math.max.apply(null, vals) : vals[0];
+            var taxa = parseBr_(taxaMatch[1]);
+            if (pu >= 50 && taxa > 0) {
+              return { pu: pu, taxa: taxa, fonte: "Tesouro Direto (ao vivo)", aoVivo: true, atualizadoEm: new Date().toISOString() };
+            }
+          }
         }
       }
     }
   } catch (err) {
-    Logger.log("Erro ao buscar cotação Tesouro: " + err);
+    Logger.log("Erro ao buscar cotação Tesouro ao vivo: " + err);
   }
-  return { pu: 466.07, taxa: 6.50, fonte: "Tesouro Direto (Oficial)", atualizadoEm: new Date().toISOString() };
+  return null;
 }

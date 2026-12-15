@@ -90,6 +90,87 @@ async function cotacao(ticker) {
   };
 }
 
+function parseBrNum(str) {
+  return parseFloat(String(str || '').replace(/R\$/gi, '').replace(/\s+/g, '').replace(/\./g, '').replace(',', '.'));
+}
+
+async function cotacaoTesouroRenda2055() {
+  // 1. Página oficial do Tesouro Direto via r.jina.ai (intradiário ao vivo)
+  try {
+    const res = await fetch('https://r.jina.ai/https://www.tesourodireto.com.br/titulos/precos-e-taxas.htm', {
+      headers: { Accept: 'text/plain', 'User-Agent': 'matrix-quotes-bot' }
+    });
+    if (res.ok) {
+      const txt = await res.text();
+      const linha = txt.split(/\r?\n/).find(l => /renda\+/i.test(l) && (/\b2055\b/.test(l) || /15\/12\/2074/.test(l)));
+      if (linha) {
+        const taxaM = linha.match(/IPCA\s*\+\s*([0-9]{1,2}[,\.][0-9]{2})\s*%/i) || linha.match(/([0-9]{1,2},[0-9]{2})\s*%/);
+        const vals = Array.from(linha.matchAll(/R\$\s*([0-9]{1,3}(?:\.[0-9]{3})*,[0-9]{2}|[0-9]+,[0-9]{2})/gi))
+          .map(m => parseBrNum(m[1]))
+          .filter(v => isFinite(v) && v > 0);
+        if (taxaM && vals.length) {
+          const taxa = Math.round(parseBrNum(taxaM[1]) * 100) / 100;
+          const pu = Math.round((vals.length >= 2 ? Math.max(...vals) : vals[0]) * 100) / 100;
+          const investMin = Math.round((vals.length >= 2 ? Math.min(...vals) : pu / 100) * 100) / 100;
+          if (pu >= 50 && taxa > 0) {
+            return {
+              titulo: 'Tesouro RendA+ Aposentadoria Extra 2055',
+              pu,
+              taxa,
+              investMin,
+              vencimento: '15/12/2074',
+              fonte: 'Tesouro Direto (GitHub Actions)',
+              aoVivo: true,
+              atualizadoEm: new Date().toISOString()
+            };
+          }
+        }
+      }
+    }
+  } catch (e) {
+    log('tesouro ao vivo falhou:', e.message);
+  }
+
+  // 2. Fallback oficial: CSV do Tesouro Transparente (taxa e PU de abertura do dia útil mais recente)
+  try {
+    const csvUrl = 'https://www.tesourotransparente.gov.br/ckan/dataset/df56aa42-484a-4a59-8184-7676580c81e3/resource/796d2059-14e9-44e3-80c9-2d9e30b405c1/download/precotaxatesourodireto.csv';
+    const res = await fetch(csvUrl, { headers: { 'User-Agent': 'matrix-quotes-bot' } });
+    if (res.ok) {
+      const txt = await res.text();
+      let melhor = null;
+      let melhorDataNum = -1;
+      for (const l of txt.split(/\r?\n/)) {
+        if (!/renda\+/i.test(l) || !l.includes('15/12/2074')) continue;
+        const cols = l.split(';');
+        if (cols.length < 6) continue;
+        const dataBase = (cols[2] || '').trim();
+        const p = dataBase.split('/');
+        const dataNum = p.length === 3 ? parseInt(`${p[2]}${p[1]}${p[0]}`, 10) : 0;
+        const taxa = Math.round(parseBrNum(cols[3]) * 100) / 100;
+        const pu = Math.round(parseBrNum(cols[5]) * 100) / 100;
+        if (pu >= 50 && taxa > 0 && dataNum > melhorDataNum) {
+          melhorDataNum = dataNum;
+          melhor = {
+            titulo: 'Tesouro RendA+ Aposentadoria Extra 2055',
+            pu,
+            taxa,
+            investMin: Math.round((pu / 100) * 100) / 100,
+            vencimento: '15/12/2074',
+            dataBase,
+            fonte: 'Tesouro Transparente (Oficial)',
+            aoVivo: false,
+            atualizadoEm: new Date().toISOString()
+          };
+        }
+      }
+      if (melhor) return melhor;
+    }
+  } catch (e) {
+    log('tesouro CSV falhou:', e.message);
+  }
+  return null;
+}
+
 async function main() {
   const tickers = await tickersDaCarteira();
   log('tickers:', tickers.join(', '));
@@ -104,7 +185,13 @@ async function main() {
     }
   }
 
+  const tesouroRenda2055 = await cotacaoTesouroRenda2055();
+  if (tesouroRenda2055) {
+    log('ok Tesouro Renda+ 2055:', `PU R$ ${tesouroRenda2055.pu} • IPCA + ${tesouroRenda2055.taxa}%`);
+  }
+
   const payload = { geradoEm: new Date().toISOString(), quotes };
+  if (tesouroRenda2055) payload.tesouroRenda2055 = tesouroRenda2055;
   mkdirSync(path.dirname(OUT), { recursive: true });
 
   // por padrão só regrava se algo mudou (evita commit à toa). No workflow a branch `quotes`
@@ -112,7 +199,8 @@ async function main() {
   if (process.env.QUOTES_ALWAYS_WRITE !== '1' && existsSync(OUT)) {
     try {
       const atual = JSON.parse(readFileSync(OUT, 'utf8'));
-      const igual = JSON.stringify(atual.quotes) === JSON.stringify(quotes);
+      const igual = JSON.stringify(atual.quotes) === JSON.stringify(quotes)
+        && JSON.stringify(atual.tesouroRenda2055 || null) === JSON.stringify(tesouroRenda2055 || null);
       if (igual) {
         log('sem mudança nas cotações; nada a gravar');
         return;
