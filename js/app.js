@@ -8338,24 +8338,7 @@ function onModalCategoriaChange(catVal) {
   function renderStockCards(invList) {
     const container = document.getElementById('stockCardsContainer');
     if (!container) return;
-
-    const csna = invList.find(it => (it.ativo || '').toUpperCase().includes('CSNA3')) || {
-      id: 'acoes_csna',
-      ativo: 'CSNA3 (Cia Siderúrgica Nacional)',
-      quantidade: 40,
-      precoMedio: 5.0,
-      precoAtual: 4.10,
-      valorAtual: 164.0
-    };
-
-    const mglu = invList.find(it => (it.ativo || '').toUpperCase().includes('MGLU3')) || {
-      id: 'acoes_mglu',
-      ativo: 'MGLU3 (Magazine Luiza)',
-      quantidade: 137,
-      precoMedio: 5.82,
-      precoAtual: 5.30,
-      valorAtual: 726.10
-    };
+    const monitorBox = document.getElementById('stockMonitorBox') || (container.closest ? container.closest('.stock-monitor-box') : null);
 
     function renderCard(item, ticker, cor) {
       const qtd = parseFloat(item.quantidade) || 0;
@@ -8414,24 +8397,29 @@ function onModalCategoriaChange(catVal) {
       `;
     }
 
-    // v135: um card por ação da carteira (qualquer ticker), não só CSNA3/MGLU3.
+    // v177: exibe apenas posições B3 ATIVAS (valorAtual > 0 e quantidade > 0, sem status liquidado/zerado).
+    // Nunca fabrica cards fantasmas de CSNA3/MGLU3 quando o usuário já zerou as posições.
     const PALETA_ACOES = ['var(--cyan)', 'var(--amber)', '#c084fc', 'var(--matrix-green)', 'var(--rose)', '#38bdf8', '#f97316'];
     const comTicker = (invList || []).filter(it => {
       if (typeof MarketQuotes === 'undefined' || typeof MarketQuotes.tickerDe !== 'function') return false;
       const tk = MarketQuotes.tickerDe(it);
       if (!tk) return false;
-      return (parseFloat(it.quantidade) > 0) || (parseFloat(it.precoMedio) > 0) || (parseFloat(it.valorAtual) > 0);
+      if (typeof MarketQuotes.posicaoAtiva === 'function') {
+        return MarketQuotes.posicaoAtiva(it);
+      }
+      const val = parseFloat(it.valorAtual) || 0;
+      const qtd = it.quantidade != null && it.quantidade !== '' ? parseFloat(it.quantidade) : NaN;
+      return val > 0 && (isNaN(qtd) || qtd > 0);
     });
 
-    if (comTicker.length) {
+    if (comTicker.length > 0) {
+      if (monitorBox) monitorBox.style.display = '';
       container.innerHTML = comTicker.map((it, i) =>
         renderCard(it, MarketQuotes.tickerDe(it), PALETA_ACOES[i % PALETA_ACOES.length])
       ).join('');
     } else {
-      container.innerHTML = `
-        ${renderCard(csna, 'CSNA3', 'var(--cyan)')}
-        ${renderCard(mglu, 'MGLU3', 'var(--amber)')}
-      `;
+      container.innerHTML = '';
+      if (monitorBox) monitorBox.style.display = 'none';
     }
   }
 

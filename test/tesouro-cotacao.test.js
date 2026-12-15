@@ -163,3 +163,26 @@ test('Tesouro Renda+ 2055: aporte mensal e total de títulos consideram o tempo 
   // Títulos acumulados na conversão considera PU capitalizado até 2055 (~365 títulos, e não ~2.540 dividindo pelo PU de hoje)
   assert.ok(em2026.totalTitulosAcumulados > 330 && em2026.totalTitulosAcumulados < 410, `Esperado ~365 títulos, obtido ${em2026.totalTitulosAcumulados}`);
 });
+
+test('Monitor B3: ignora ações zeradas ou liquidadas (mesmo mantendo PM antigo) e não recria CSNA3/MGLU3 fantasmas', () => {
+  const MQ = carregarMarketQuotes();
+  const carteira = [
+    { id: 'acoes_csna', ativo: 'CSNA3 (Cia Siderúrgica Nacional)', quantidade: 0, precoMedio: 5.0, valorAtual: 0 },
+    { id: 'acoes_mglu', ativo: 'MGLU3 (Magazine Luiza)', quantidade: 137, precoMedio: 5.82, valorAtual: 0, status: 'Liquidado em Dezembro/2026' },
+    { id: 'renda_2055', ativo: 'Tesouro Renda+ 2055', valorAtual: 1318.89 }
+  ];
+
+  assert.equal(MQ.posicaoAtiva(carteira[0]), false, 'Ação com quantidade=0 e valorAtual=0 não é ativa');
+  assert.equal(MQ.posicaoAtiva(carteira[1]), false, 'Ação liquidada com valorAtual=0 não é ativa');
+  assert.deepEqual(MQ.tickersDaCarteira(carteira), [], 'Carteira sem ações ativas deve retornar lista vazia');
+
+  const comAtiva = [...carteira, { id: 'inv_itsa', ativo: 'ITSA4 (Itaúsa)', quantidade: 100, precoMedio: 10.2, valorAtual: 1050 }];
+  assert.deepEqual(MQ.tickersDaCarteira(comAtiva), ['ITSA4'], 'Ação ativa nova deve aparecer normalmente');
+
+  const appJs = fs.readFileSync(path.join(rootDir, 'js', 'app.js'), 'utf8');
+  const start = appJs.indexOf('function renderStockCards(');
+  const end = appJs.indexOf('function renderInvestCharts(', start);
+  const fnCode = appJs.slice(start, end);
+  assert.ok(!fnCode.includes('acoes_csna') && !fnCode.includes('acoes_mglu'), 'renderStockCards não deve conter fallback fantasma de CSNA3/MGLU3');
+  assert.ok(fnCode.includes("monitorBox.style.display = 'none'"), 'Monitor B3 deve ocultar o painel quando não houver ações ativas');
+});

@@ -36,9 +36,23 @@ const MarketQuotes = (function () {
     return m ? m[1] : null;
   }
 
+  function posicaoAtiva(item) {
+    if (!item || typeof item !== 'object') return false;
+    if (/liquidado|encerrado|zerado/i.test(String(item.status || ''))) return false;
+    const val = parseFloat(item.valorAtual);
+    if (isFinite(val) && val <= 0) return false;
+    if (item.quantidade !== undefined && item.quantidade !== null && item.quantidade !== '') {
+      const qtd = parseFloat(item.quantidade);
+      if (isFinite(qtd) && qtd <= 0) return false;
+    }
+    const qtd = parseFloat(item.quantidade) || 0;
+    return (isFinite(val) && val > 0) || qtd > 0;
+  }
+
   function tickersDaCarteira(invList) {
     const set = new Set();
     (invList || []).forEach(it => {
+      if (!posicaoAtiva(it)) return;
       const t = tickerDe(it);
       if (t) set.add(t);
     });
@@ -726,6 +740,7 @@ const MarketQuotes = (function () {
 
   return {
     tickerDe,
+    posicaoAtiva,
     tickersDaCarteira,
     buscarQuotes,
     buscarQuotesAoVivo,

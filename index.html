@@ -16,7 +16,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
   
-  <link rel="stylesheet" href="css/matrix.css?v=176">
+  <link rel="stylesheet" href="css/matrix.css?v=177">
 <link rel="stylesheet" href="nexo-theme.css">
 </head>
 <body>
@@ -1550,13 +1550,13 @@
             <div style="background:rgba(168,85,247,0.04);border:1px solid rgba(168,85,247,0.15);padding:8px 10px;border-radius:4px;">
               <div style="font-size:9.5px;color:var(--text-muted);font-family:var(--font-mono);">RENDA VARIÁVEL (B3 & CRIPTO)</div>
               <div id="invHorizVariavel" style="font-size:13.5px;font-weight:700;color:#c084fc;font-family:var(--font-mono);">R$ 0,00</div>
-              <div style="font-size:9px;color:var(--text-dim);margin-top:2px;">CSNA3, MGLU3 e Bitcoin</div>
+              <div style="font-size:9px;color:var(--text-dim);margin-top:2px;">Ações B3, FIIs e Cripto</div>
             </div>
           </div>
         </div>
 
-        <!-- 6. Painel Google Finance & Ações B3 (CSNA3 e MGLU3) -->
-        <div class="stock-monitor-box" style="margin-bottom:16px;">
+        <!-- 6. Painel Monitor B3 (exibido somente quando há posições ativas com ticker B3) -->
+        <div id="stockMonitorBox" class="stock-monitor-box" style="margin-bottom:16px;display:none;">
           <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:12px;">
             <div style="font-weight:700;color:var(--cyan);font-size:13px;display:flex;align-items:center;gap:6px;">
               📊 Monitor B3 — fechamento e cotação atual
@@ -1566,7 +1566,7 @@
             </div>
           </div>
           <div class="stock-cards-grid" id="stockCardsContainer">
-            <!-- Cards de CSNA3 e MGLU3 gerados dinamicamente -->
+            <!-- Cards gerados dinamicamente apenas para ações ativas na carteira -->
           </div>
         </div>
 
@@ -3082,28 +3082,28 @@
   </div>
 
   <!-- SCRIPTS -->
-  <script src="js/seed-data.js?v=176"></script>
-  <script src="js/matrix-rain.js?v=176"></script>
-  <script src="js/db.js?v=176"></script>
-  <script src="js/calendar-engine.js?v=176"></script>
-  <script src="js/amortization-engine.js?v=176"></script>
-  <script src="js/scenario-simulator.js?v=176"></script>
-  <script src="js/vendor/pdf.min.js?v=176"></script>
+  <script src="js/seed-data.js?v=177"></script>
+  <script src="js/matrix-rain.js?v=177"></script>
+  <script src="js/db.js?v=177"></script>
+  <script src="js/calendar-engine.js?v=177"></script>
+  <script src="js/amortization-engine.js?v=177"></script>
+  <script src="js/scenario-simulator.js?v=177"></script>
+  <script src="js/vendor/pdf.min.js?v=177"></script>
   <script>
     if (window.pdfjsLib && window.pdfjsLib.GlobalWorkerOptions) {
       try {
-        window.pdfjsLib.GlobalWorkerOptions.workerSrc = new URL('js/vendor/pdf.worker.min.js?v=176', window.location.href).href;
+        window.pdfjsLib.GlobalWorkerOptions.workerSrc = new URL('js/vendor/pdf.worker.min.js?v=177', window.location.href).href;
       } catch (e) {
-        window.pdfjsLib.GlobalWorkerOptions.workerSrc = './js/vendor/pdf.worker.min.js?v=176';
+        window.pdfjsLib.GlobalWorkerOptions.workerSrc = './js/vendor/pdf.worker.min.js?v=177';
       }
     }
   </script>
-  <script src="js/pdf-reader.js?v=176"></script>
-  <script src="js/faturas-data.js?v=176"></script>
-<script src="js/satellite-connectors.js?v=176"></script>
-  <script src="js/sync-engine.js?v=176"></script>
-  <script src="js/market-quotes.js?v=176"></script>
-  <script src="js/app.js?v=176"></script>
+  <script src="js/pdf-reader.js?v=177"></script>
+  <script src="js/faturas-data.js?v=177"></script>
+<script src="js/satellite-connectors.js?v=177"></script>
+  <script src="js/sync-engine.js?v=177"></script>
+  <script src="js/market-quotes.js?v=177"></script>
+  <script src="js/app.js?v=177"></script>
 
   <!-- Service Worker para suporte Offline PWA -->
   <script>
@@ -3115,7 +3115,7 @@
           window.location.reload();
         }
       });
-      navigator.serviceWorker.register('sw.js?v=176', { updateViaCache: 'none' }).then(r => r.update()).catch(() => {});
+      navigator.serviceWorker.register('sw.js?v=177', { updateViaCache: 'none' }).then(r => r.update()).catch(() => {});
     }
   </script>
 
