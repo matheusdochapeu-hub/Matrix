@@ -16,7 +16,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
   
-  <link rel="stylesheet" href="css/matrix.css?v=175">
+  <link rel="stylesheet" href="css/matrix.css?v=176">
 <link rel="stylesheet" href="nexo-theme.css">
 </head>
 <body>
@@ -2939,8 +2939,11 @@
               <span style="font-size:11.5px;font-weight:700;color:var(--matrix-green);font-family:var(--font-mono);">📈 Tesouro Renda+ 2055:</span>
               <button type="button" class="btn-matrix" style="font-size:9.5px;padding:2px 7px;" onclick="MatrixApp.atualizarCotacaoTesouro2055(true)" title="Consultar cotação oficial do Tesouro Direto">🔄 Atualizar Cotação</button>
             </div>
-            <div id="sim2055QuoteStatusBadge" style="font-size:9.5px;color:var(--cyan);margin-bottom:8px;font-family:var(--font-mono);background:rgba(6,182,212,0.08);padding:4px 8px;border-radius:4px;border:1px solid rgba(6,182,212,0.25);">
+            <div id="sim2055QuoteStatusBadge" style="font-size:9.5px;color:var(--cyan);margin-bottom:6px;font-family:var(--font-mono);background:rgba(6,182,212,0.08);padding:4px 8px;border-radius:4px;border:1px solid rgba(6,182,212,0.25);">
               📡 Cotação Tesouro Direto: <strong id="sim2055QuoteLabel">Consultando...</strong>
+            </div>
+            <div id="sim2055PrazoBadge" style="font-size:9.5px;color:var(--matrix-green);margin-bottom:8px;font-family:var(--font-mono);background:rgba(0,255,102,0.06);padding:4px 8px;border-radius:4px;border:1px solid rgba(0,255,102,0.22);">
+              ⏳ Prazo restante: <strong id="sim2055PrazoLabel">calculando...</strong>
             </div>
             
             <div style="margin-bottom:10px;">
@@ -3003,7 +3006,7 @@
         <!-- 3. QUADRO DE RESULTADOS EM TEMPO REAL -->
         <div style="background:var(--bg-card);border:1.5px solid var(--border-glow);border-radius:var(--radius-sm);padding:14px;margin-bottom:14px;box-shadow:inset 0 0 15px rgba(0,255,102,0.04);">
           <div style="font-size:11px;font-weight:700;color:var(--text-muted);text-transform:uppercase;margin-bottom:10px;font-family:var(--font-mono);display:flex;justify-content:space-between;flex-wrap:wrap;gap:6px;">
-            <span>📊 Resultado da Simulação (29 anos • 348 meses):</span>
+            <span id="sim2055ResultadoHeader">📊 Resultado da Simulação (prazo restante até jan/2055):</span>
             <span style="color:var(--matrix-green);font-weight:700;" id="sim2055LabelMeta">Meta 2: Recompor Poder de Compra</span>
           </div>
 
@@ -3022,8 +3025,8 @@
 
             <div class="sim2055-result-card" style="background:rgba(245,158,11,0.06);border:1px solid rgba(245,158,11,0.25);">
               <div style="font-size:9.5px;color:var(--text-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">TOTAL ACUMULADO</div>
-              <div id="simResTotalTitulos" style="font-size:16px;font-weight:800;color:var(--amber);margin-top:3px;white-space:normal;overflow:visible;">2.259,5 títulos</div>
-              <div style="font-size:9.5px;color:var(--amber);margin-top:2px;opacity:0.85;white-space:normal;overflow:visible;">cotas de Renda+ 2055</div>
+              <div id="simResTotalTitulos" style="font-size:16px;font-weight:800;color:var(--amber);margin-top:3px;white-space:normal;overflow:visible;">—</div>
+              <div id="simResTotalTitulosSub" style="font-size:9.5px;color:var(--amber);margin-top:2px;opacity:0.85;white-space:normal;overflow:visible;">títulos Renda+ 2055 na conversão</div>
             </div>
 
             <div class="sim2055-result-card" style="background:rgba(168,85,247,0.06);border:1px solid rgba(168,85,247,0.25);">
@@ -3079,28 +3082,28 @@
   </div>
 
   <!-- SCRIPTS -->
-  <script src="js/seed-data.js?v=175"></script>
-  <script src="js/matrix-rain.js?v=175"></script>
-  <script src="js/db.js?v=175"></script>
-  <script src="js/calendar-engine.js?v=175"></script>
-  <script src="js/amortization-engine.js?v=175"></script>
-  <script src="js/scenario-simulator.js?v=175"></script>
-  <script src="js/vendor/pdf.min.js?v=175"></script>
+  <script src="js/seed-data.js?v=176"></script>
+  <script src="js/matrix-rain.js?v=176"></script>
+  <script src="js/db.js?v=176"></script>
+  <script src="js/calendar-engine.js?v=176"></script>
+  <script src="js/amortization-engine.js?v=176"></script>
+  <script src="js/scenario-simulator.js?v=176"></script>
+  <script src="js/vendor/pdf.min.js?v=176"></script>
   <script>
     if (window.pdfjsLib && window.pdfjsLib.GlobalWorkerOptions) {
       try {
-        window.pdfjsLib.GlobalWorkerOptions.workerSrc = new URL('js/vendor/pdf.worker.min.js?v=175', window.location.href).href;
+        window.pdfjsLib.GlobalWorkerOptions.workerSrc = new URL('js/vendor/pdf.worker.min.js?v=176', window.location.href).href;
       } catch (e) {
-        window.pdfjsLib.GlobalWorkerOptions.workerSrc = './js/vendor/pdf.worker.min.js?v=175';
+        window.pdfjsLib.GlobalWorkerOptions.workerSrc = './js/vendor/pdf.worker.min.js?v=176';
       }
     }
   </script>
-  <script src="js/pdf-reader.js?v=175"></script>
-  <script src="js/faturas-data.js?v=175"></script>
-<script src="js/satellite-connectors.js?v=175"></script>
-  <script src="js/sync-engine.js?v=175"></script>
-  <script src="js/market-quotes.js?v=175"></script>
-  <script src="js/app.js?v=175"></script>
+  <script src="js/pdf-reader.js?v=176"></script>
+  <script src="js/faturas-data.js?v=176"></script>
+<script src="js/satellite-connectors.js?v=176"></script>
+  <script src="js/sync-engine.js?v=176"></script>
+  <script src="js/market-quotes.js?v=176"></script>
+  <script src="js/app.js?v=176"></script>
 
   <!-- Service Worker para suporte Offline PWA -->
   <script>
@@ -3112,7 +3115,7 @@
           window.location.reload();
         }
       });
-      navigator.serviceWorker.register('sw.js?v=175', { updateViaCache: 'none' }).then(r => r.update()).catch(() => {});
+      navigator.serviceWorker.register('sw.js?v=176', { updateViaCache: 'none' }).then(r => r.update()).catch(() => {});
     }
   </script>
 

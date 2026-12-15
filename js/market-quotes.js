@@ -639,6 +639,91 @@ const MarketQuotes = (function () {
     return null;
   }
 
+  function calcularPrazoTesouro2055(refDate = new Date()) {
+    const d = refDate instanceof Date ? refDate : new Date(refDate || Date.now());
+    const anoAtual = d.getFullYear();
+    const mesAtual = d.getMonth(); // 0..11
+    const diaAtual = d.getDate();
+
+    // Conversão oficial do Tesouro RendA+ 2055: 15/01/2055; vencimento da 240ª parcela: 15/12/2074
+    let mesesAcumulacao = (2055 - anoAtual) * 12 + (0 - mesAtual);
+    if (diaAtual > 15) mesesAcumulacao -= 1;
+    mesesAcumulacao = Math.max(0, mesesAcumulacao);
+
+    const mesesUsufruto = 240;
+    const mesesAteVencimento = mesesAcumulacao + mesesUsufruto;
+    const anosInteiros = Math.floor(mesesAcumulacao / 12);
+    const mesesExtras = mesesAcumulacao % 12;
+    const anosFracionados = mesesAcumulacao / 12;
+
+    const parteAnos = anosInteiros > 0 ? `${anosInteiros} ${anosInteiros === 1 ? 'ano' : 'anos'}` : '';
+    const parteMeses = mesesExtras > 0 ? `${mesesExtras} ${mesesExtras === 1 ? 'mês' : 'meses'}` : '';
+    const labelAcumulacao = (parteAnos && parteMeses)
+      ? `${parteAnos} e ${parteMeses}`
+      : (parteAnos || parteMeses || '0 meses');
+    const labelCurta = anosInteiros > 0
+      ? (mesesExtras > 0 ? `${anosInteiros}a ${mesesExtras}m` : `${anosInteiros}a`)
+      : `${mesesExtras}m`;
+
+    return {
+      mesesAcumulacao,
+      mesesUsufruto,
+      mesesAteVencimento,
+      anosInteiros,
+      mesesExtras,
+      anosFracionados,
+      dataConversao: '15/01/2055',
+      dataVencimento: '15/12/2074',
+      labelAcumulacao,
+      labelCurta
+    };
+  }
+
+  function calcularAporteTesouro2055(rendaDesejada, params, refDate = new Date()) {
+    const prazo = calcularPrazoTesouro2055(refDate);
+    const mesesAcumulacao = prazo.mesesAcumulacao;
+    const mesesUsufruto = prazo.mesesUsufruto;
+    const fatorIr = 0.875; // 15% de IR sobre os ganhos reais
+    const taxaRealPct = parseFloat(params && params.taxaReal);
+    const taxaReal = (isFinite(taxaRealPct) && taxaRealPct >= 0 ? taxaRealPct : 7.15) / 100;
+    const saldoAtual = Math.max(0, parseFloat(params && params.saldoAtual) || 0);
+    const puTitulo = Math.max(0, parseFloat(params && params.puTitulo) || 380.35);
+    const renda = Math.max(0, parseFloat(rendaDesejada) || 0);
+
+    const rMes = Math.pow(1 + taxaReal, 1 / 12) - 1;
+    const rendaBrutaNecessaria = renda / fatorIr;
+    const vpSaques = rMes === 0
+      ? rendaBrutaNecessaria * mesesUsufruto
+      : rendaBrutaNecessaria * (1 - Math.pow(1 + rMes, -mesesUsufruto)) / rMes;
+
+    const fatorCapitalizacao = Math.pow(1 + rMes, mesesAcumulacao);
+    const fvSaldoAtual = saldoAtual * fatorCapitalizacao;
+    const saldoLiquidoAcumular = Math.max(0, vpSaques - fvSaldoAtual);
+
+    const fatorAcum = mesesAcumulacao <= 0
+      ? 0
+      : (rMes === 0 ? mesesAcumulacao : (fatorCapitalizacao - 1) / rMes);
+    const aporteMensal = fatorAcum > 0 ? saldoLiquidoAcumular / fatorAcum : saldoLiquidoAcumular;
+    const titulosPorMes = puTitulo > 0 ? aporteMensal / puTitulo : 0;
+    const puNaConversao = puTitulo * fatorCapitalizacao;
+    const totalTitulosAcumulados = puNaConversao > 0 ? (vpSaques / puNaConversao) : 0;
+    const titulosJaAcumulados = puTitulo > 0 ? (saldoAtual / puTitulo) : 0;
+
+    return {
+      aporteMensal,
+      vpSaques,
+      titulosPorMes,
+      totalTitulosAcumulados,
+      titulosJaAcumulados,
+      puNaConversao,
+      fvSaldoAtual,
+      fatorCapitalizacao,
+      rendaBrutaNecessaria,
+      rMes,
+      prazo
+    };
+  }
+
   return {
     tickerDe,
     tickersDaCarteira,
@@ -647,6 +732,8 @@ const MarketQuotes = (function () {
     parseTesouroRenda2055FromText,
     parseTesouroRenda2055FromCsv,
     buscarTesouroRenda2055,
+    calcularPrazoTesouro2055,
+    calcularAporteTesouro2055,
     sincronizar,
     autoSincronizarFechamentos,
     resumo,

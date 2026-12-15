@@ -129,4 +129,37 @@ test('Tesouro Renda+ 2055: buscarTesouroRenda2055 cai para data/quotes.json se r
 test('HTML: input #sim2055TaxaReal aceita duas casas decimais (step="0.01")', () => {
   const html = fs.readFileSync(path.join(rootDir, 'index.html'), 'utf8');
   assert.match(html, /step="0\.01"\s+id="sim2055TaxaReal"/, '#sim2055TaxaReal precisa de step="0.01" para aceitar 7.15');
+  assert.ok(html.includes('id="sim2055PrazoLabel"'), 'Modal deve exibir o prazo restante dinâmico (#sim2055PrazoLabel)');
+  assert.ok(html.includes('id="sim2055ResultadoHeader"'), 'Cabeçalho de resultado deve atualizar com o prazo restante (#sim2055ResultadoHeader)');
+});
+
+test('Tesouro Renda+ 2055: calcula tempo restante dinâmico até 15/01/2055 e reduz meses conforme o tempo passa', () => {
+  const MQ = carregarMarketQuotes();
+
+  const dez2026 = MQ.calcularPrazoTesouro2055(new Date(2026, 11, 15)); // 15/12/2026
+  assert.equal(dez2026.mesesAcumulacao, 337);
+  assert.equal(dez2026.labelAcumulacao, '28 anos e 1 mês');
+  assert.equal(dez2026.labelCurta, '28a 1m');
+  assert.equal(dez2026.mesesAteVencimento, 577);
+
+  const jan2027 = MQ.calcularPrazoTesouro2055(new Date(2027, 0, 10)); // 10/01/2027
+  assert.equal(jan2027.mesesAcumulacao, 336);
+  assert.equal(jan2027.labelAcumulacao, '28 anos');
+
+  const jun2030 = MQ.calcularPrazoTesouro2055(new Date(2030, 5, 16)); // 16/06/2030 (após dia 15)
+  assert.equal(jun2030.mesesAcumulacao, 294);
+});
+
+test('Tesouro Renda+ 2055: aporte mensal e total de títulos consideram o tempo restante real (menos prazo = aporte maior)', () => {
+  const MQ = carregarMarketQuotes();
+  const params = { taxaReal: 7.15, saldoAtual: 1318.89, puTitulo: 380.35 };
+
+  const em2026 = MQ.calcularAporteTesouro2055(6519.11, params, new Date(2026, 11, 15));
+  const em2031 = MQ.calcularAporteTesouro2055(6519.11, params, new Date(2031, 11, 15));
+
+  assert.equal(em2026.prazo.mesesAcumulacao, 337);
+  assert.ok(em2026.aporteMensal > 900 && em2026.aporteMensal < 960, `Esperado ~R$ 927/mês em dez/2026, obtido ${em2026.aporteMensal}`);
+  assert.ok(em2031.aporteMensal > em2026.aporteMensal, 'Com 5 anos a menos até 2055, o aporte mensal necessário deve ser maior');
+  // Títulos acumulados na conversão considera PU capitalizado até 2055 (~365 títulos, e não ~2.540 dividindo pelo PU de hoje)
+  assert.ok(em2026.totalTitulosAcumulados > 330 && em2026.totalTitulosAcumulados < 410, `Esperado ~365 títulos, obtido ${em2026.totalTitulosAcumulados}`);
 });
