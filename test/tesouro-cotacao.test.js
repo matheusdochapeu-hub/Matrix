@@ -186,3 +186,17 @@ test('Monitor B3: ignora ações zeradas ou liquidadas (mesmo mantendo PM antigo
   assert.ok(!fnCode.includes('acoes_csna') && !fnCode.includes('acoes_mglu'), 'renderStockCards não deve conter fallback fantasma de CSNA3/MGLU3');
   assert.ok(fnCode.includes("monitorBox.style.display = 'none'"), 'Monitor B3 deve ocultar o painel quando não houver ações ativas');
 });
+
+test('Tesouro Renda+ 2055: modo por títulos fixos/mês calcula títulos constantes e curva crescente de aporte', () => {
+  const MQ = carregarMarketQuotes();
+  const calc = MQ.calcularAporteTesouro2055(11479.11, { taxaReal: 7.15, saldoAtual: 1559.44, puTitulo: 380.35 }, new Date(2026, 11, 15));
+
+  // Total ~643.4 títulos, já tem ~4.1, faltam ~639.3 em 337 meses => ~1.90 títulos/mês
+  assert.ok(calc.titulosFixosPorMes > 1.85 && calc.titulosFixosPorMes < 1.95, `Esperado ~1,90 título/mês, obtido ${calc.titulosFixosPorMes}`);
+  assert.ok(Math.abs((calc.titulosFixosPorMes * calc.prazo.mesesAcumulacao + calc.titulosJaAcumulados) - calc.totalTitulosAcumulados) < 0.01);
+  assert.ok(calc.aporteHojePorTitulos < calc.aporteMensal, 'Aporte inicial por títulos fixos deve começar menor que o aporte fixo em R$');
+  assert.ok(calc.aporteEm5AnosPorTitulos > calc.aporteHojePorTitulos && calc.aporteEm10AnosPorTitulos > calc.aporteEm5AnosPorTitulos);
+
+  const html = fs.readFileSync(path.join(rootDir, 'index.html'), 'utf8');
+  assert.ok(html.includes('id="btnSimModoTitulos"') && html.includes('id="btnSimModoValor"'), 'Simulador deve oferecer alternância entre modo por títulos e por valor fixo');
+});

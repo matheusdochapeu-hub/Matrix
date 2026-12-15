@@ -722,6 +722,12 @@ const MarketQuotes = (function () {
     const puNaConversao = puTitulo * fatorCapitalizacao;
     const totalTitulosAcumulados = puNaConversao > 0 ? (vpSaques / puNaConversao) : 0;
     const titulosJaAcumulados = puTitulo > 0 ? (saldoAtual / puTitulo) : 0;
+    const titulosFaltantes = Math.max(0, totalTitulosAcumulados - titulosJaAcumulados);
+    const titulosFixosPorMes = mesesAcumulacao > 0 ? (titulosFaltantes / mesesAcumulacao) : titulosFaltantes;
+    const aporteHojePorTitulos = titulosFixosPorMes * puTitulo;
+    const aporteEm5AnosPorTitulos = aporteHojePorTitulos * Math.pow(1 + taxaReal, Math.min(5, prazo.anosFracionados));
+    const aporteEm10AnosPorTitulos = aporteHojePorTitulos * Math.pow(1 + taxaReal, Math.min(10, prazo.anosFracionados));
+    const aporteEm20AnosPorTitulos = aporteHojePorTitulos * Math.pow(1 + taxaReal, Math.min(20, prazo.anosFracionados));
 
     return {
       aporteMensal,
@@ -729,6 +735,12 @@ const MarketQuotes = (function () {
       titulosPorMes,
       totalTitulosAcumulados,
       titulosJaAcumulados,
+      titulosFaltantes,
+      titulosFixosPorMes,
+      aporteHojePorTitulos,
+      aporteEm5AnosPorTitulos,
+      aporteEm10AnosPorTitulos,
+      aporteEm20AnosPorTitulos,
       puNaConversao,
       fvSaldoAtual,
       fatorCapitalizacao,

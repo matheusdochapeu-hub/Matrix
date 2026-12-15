@@ -16,7 +16,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
   
-  <link rel="stylesheet" href="css/matrix.css?v=177">
+  <link rel="stylesheet" href="css/matrix.css?v=178">
 <link rel="stylesheet" href="nexo-theme.css">
 </head>
 <body>
@@ -3005,39 +3005,49 @@
 
         <!-- 3. QUADRO DE RESULTADOS EM TEMPO REAL -->
         <div style="background:var(--bg-card);border:1.5px solid var(--border-glow);border-radius:var(--radius-sm);padding:14px;margin-bottom:14px;box-shadow:inset 0 0 15px rgba(0,255,102,0.04);">
-          <div style="font-size:11px;font-weight:700;color:var(--text-muted);text-transform:uppercase;margin-bottom:10px;font-family:var(--font-mono);display:flex;justify-content:space-between;flex-wrap:wrap;gap:6px;">
+          <div style="font-size:11px;font-weight:700;color:var(--text-muted);text-transform:uppercase;margin-bottom:8px;font-family:var(--font-mono);display:flex;justify-content:space-between;flex-wrap:wrap;gap:6px;">
             <span id="sim2055ResultadoHeader">📊 Resultado da Simulação (prazo restante até jan/2055):</span>
             <span style="color:var(--matrix-green);font-weight:700;" id="sim2055LabelMeta">Meta 2: Recompor Poder de Compra</span>
           </div>
 
+          <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:6px;margin-bottom:10px;">
+            <span style="font-size:10px;color:var(--text-muted);font-family:var(--font-mono);">ESTRATÉGIA DE ACUMULAÇÃO:</span>
+            <div style="display:flex;gap:6px;flex-wrap:wrap;">
+              <button type="button" id="btnSimModoTitulos" class="btn-matrix primary" style="font-size:10px;padding:4px 9px;" onclick="MatrixApp.setSim2055ModoAporte('titulos')" title="Compra a mesma quantidade de títulos todo mês: começa menor hoje e cresce com o PU">🎯 Por Títulos Fixos / Mês</button>
+              <button type="button" id="btnSimModoValor" class="btn-matrix" style="font-size:10px;padding:4px 9px;" onclick="MatrixApp.setSim2055ModoAporte('valor')" title="Mantém o mesmo aporte em R$ de hoje todos os meses até dez/2054">💵 Valor Fixo em R$ / Mês</button>
+            </div>
+          </div>
+
           <div class="sim2055-results-grid">
             <div class="sim2055-result-card" style="background:rgba(0,255,102,0.06);border:1px solid rgba(0,255,102,0.25);">
-              <div style="font-size:9.5px;color:var(--text-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">APORTE MENSAL</div>
-              <div id="simResAporteMensal" style="font-size:16px;font-weight:800;color:var(--matrix-green);margin-top:3px;white-space:normal;overflow:visible;">R$ 1.015,78</div>
-              <div style="font-size:9.5px;color:var(--matrix-green);margin-top:2px;opacity:0.85;white-space:normal;overflow:visible;">por mês até dez/2054</div>
+              <div id="simResAporteTitle" style="font-size:9.5px;color:var(--text-muted);white-space:normal;">APORTE HOJE (POR TÍTULOS)</div>
+              <div id="simResAporteMensal" style="font-size:16px;font-weight:800;color:var(--matrix-green);margin-top:3px;white-space:normal;overflow:visible;">—</div>
+              <div id="simResAporteSub" style="font-size:9.5px;color:var(--matrix-green);margin-top:2px;opacity:0.85;white-space:normal;overflow:visible;">sobe conforme o PU do título</div>
             </div>
 
             <div class="sim2055-result-card" style="background:rgba(6,182,212,0.06);border:1px solid rgba(6,182,212,0.25);">
-              <div style="font-size:9.5px;color:var(--text-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">COTAS / MÊS</div>
-              <div id="simResTitulosMes" style="font-size:16px;font-weight:800;color:var(--cyan);margin-top:3px;white-space:normal;overflow:visible;">2,18 títulos</div>
-              <div style="font-size:9.5px;color:var(--cyan);margin-top:2px;opacity:0.85;white-space:normal;overflow:visible;">baseado no PU informado</div>
+              <div id="simResTitulosTitle" style="font-size:9.5px;color:var(--text-muted);white-space:normal;">TÍTULOS / MÊS (FIXO)</div>
+              <div id="simResTitulosMes" style="font-size:16px;font-weight:800;color:var(--cyan);margin-top:3px;white-space:normal;overflow:visible;">—</div>
+              <div id="simResTitulosSub" style="font-size:9.5px;color:var(--cyan);margin-top:2px;opacity:0.85;white-space:normal;overflow:visible;">constante até dez/2054</div>
             </div>
 
             <div class="sim2055-result-card" style="background:rgba(245,158,11,0.06);border:1px solid rgba(245,158,11,0.25);">
-              <div style="font-size:9.5px;color:var(--text-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">TOTAL ACUMULADO</div>
+              <div style="font-size:9.5px;color:var(--text-muted);white-space:normal;">TOTAL ACUMULADO</div>
               <div id="simResTotalTitulos" style="font-size:16px;font-weight:800;color:var(--amber);margin-top:3px;white-space:normal;overflow:visible;">—</div>
               <div id="simResTotalTitulosSub" style="font-size:9.5px;color:var(--amber);margin-top:2px;opacity:0.85;white-space:normal;overflow:visible;">títulos Renda+ 2055 na conversão</div>
             </div>
 
             <div class="sim2055-result-card" style="background:rgba(168,85,247,0.06);border:1px solid rgba(168,85,247,0.25);">
-              <div style="font-size:9.5px;color:var(--text-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">PATRIMÔNIO EM 2055</div>
-              <div id="simResMontanteFinal" style="font-size:16px;font-weight:800;color:#c084fc;margin-top:3px;white-space:normal;overflow:visible;">R$ 1.053.372</div>
+              <div style="font-size:9.5px;color:var(--text-muted);white-space:normal;">PATRIMÔNIO EM 2055</div>
+              <div id="simResMontanteFinal" style="font-size:16px;font-weight:800;color:#c084fc;margin-top:3px;white-space:normal;overflow:visible;">—</div>
               <div style="font-size:9.5px;color:#c084fc;margin-top:2px;opacity:0.85;white-space:normal;overflow:visible;">paga 240 parcelas mensais</div>
             </div>
           </div>
 
+          <div id="sim2055CurvaAporte" style="font-size:10.5px;color:var(--text-main);font-family:var(--font-mono);background:rgba(6,182,212,0.06);border:1px solid rgba(6,182,212,0.2);border-radius:4px;padding:7px 10px;margin:10px 0 8px 0;line-height:1.45;"></div>
+
           <div style="font-size:11px;color:var(--text-muted);line-height:1.45;border-top:1px dashed rgba(255,255,255,0.08);padding-top:8px;">
-            💡 <em>Mecânica do Título:</em> Ao investir a quantia acima todo mês, você acumula as cotas necessárias para que o Tesouro Nacional pague exatamente a renda mensal escolhida (corrigida mês a mês pela inflação oficial do IPCA) por 20 anos consecutivos (de janeiro de 2055 a dezembro de 2074).
+            💡 <em>Mecânica do Título:</em> Cada título acumulado garante renda mensal corrigida pelo IPCA por 20 anos (de jan/2055 a dez/2074). Comprar uma <strong>quantidade fixa de títulos/mês</strong> permite começar menor hoje e acompanhar o crescimento da carreira conforme o PU sobe até a conversão.
           </div>
         </div>
 
@@ -3082,28 +3092,28 @@
   </div>
 
   <!-- SCRIPTS -->
-  <script src="js/seed-data.js?v=177"></script>
-  <script src="js/matrix-rain.js?v=177"></script>
-  <script src="js/db.js?v=177"></script>
-  <script src="js/calendar-engine.js?v=177"></script>
-  <script src="js/amortization-engine.js?v=177"></script>
-  <script src="js/scenario-simulator.js?v=177"></script>
-  <script src="js/vendor/pdf.min.js?v=177"></script>
+  <script src="js/seed-data.js?v=178"></script>
+  <script src="js/matrix-rain.js?v=178"></script>
+  <script src="js/db.js?v=178"></script>
+  <script src="js/calendar-engine.js?v=178"></script>
+  <script src="js/amortization-engine.js?v=178"></script>
+  <script src="js/scenario-simulator.js?v=178"></script>
+  <script src="js/vendor/pdf.min.js?v=178"></script>
   <script>
     if (window.pdfjsLib && window.pdfjsLib.GlobalWorkerOptions) {
       try {
-        window.pdfjsLib.GlobalWorkerOptions.workerSrc = new URL('js/vendor/pdf.worker.min.js?v=177', window.location.href).href;
+        window.pdfjsLib.GlobalWorkerOptions.workerSrc = new URL('js/vendor/pdf.worker.min.js?v=178', window.location.href).href;
       } catch (e) {
-        window.pdfjsLib.GlobalWorkerOptions.workerSrc = './js/vendor/pdf.worker.min.js?v=177';
+        window.pdfjsLib.GlobalWorkerOptions.workerSrc = './js/vendor/pdf.worker.min.js?v=178';
       }
     }
   </script>
-  <script src="js/pdf-reader.js?v=177"></script>
-  <script src="js/faturas-data.js?v=177"></script>
-<script src="js/satellite-connectors.js?v=177"></script>
-  <script src="js/sync-engine.js?v=177"></script>
-  <script src="js/market-quotes.js?v=177"></script>
-  <script src="js/app.js?v=177"></script>
+  <script src="js/pdf-reader.js?v=178"></script>
+  <script src="js/faturas-data.js?v=178"></script>
+<script src="js/satellite-connectors.js?v=178"></script>
+  <script src="js/sync-engine.js?v=178"></script>
+  <script src="js/market-quotes.js?v=178"></script>
+  <script src="js/app.js?v=178"></script>
 
   <!-- Service Worker para suporte Offline PWA -->
   <script>
@@ -3115,7 +3125,7 @@
           window.location.reload();
         }
       });
-      navigator.serviceWorker.register('sw.js?v=177', { updateViaCache: 'none' }).then(r => r.update()).catch(() => {});
+      navigator.serviceWorker.register('sw.js?v=178', { updateViaCache: 'none' }).then(r => r.update()).catch(() => {});
     }
   </script>
 

@@ -11669,6 +11669,7 @@ function onModalCategoriaChange(catVal) {
   // ========================================================
   const SIMULADOR_2055_STORAGE_KEY = 'matrix_simulador_2055_params';
   let currentSim2055Meta = 2; // Padrão: 100% Poder de Compra
+  let currentSim2055ModoAporte = 'titulos'; // 'titulos' (títulos fixos/mês, aporte cresce c/ PU) | 'valor' (R$ fixo/mês)
 
   const RELATORIO_APOSENTADORIA_2055_BASE = `# 📊 Relatório & Adendo de Aposentadoria 2055 (Tesouro Renda+)
 
@@ -11819,9 +11820,13 @@ Considerando as taxas de mercado atuais (**IPCA + 6,0% a.a.** e **IPCA + 6,5% a.
         if (params.meta != null) {
           currentSim2055Meta = params.meta;
         }
+        if (params.modoAporte === 'valor' || params.modoAporte === 'titulos') {
+          currentSim2055ModoAporte = params.modoAporte;
+        }
       }
     } catch (e) {}
 
+    syncSim2055ModoAporteUI();
     if (metaIdx != null) {
       setSim2055Meta(metaIdx);
     } else {
@@ -11917,6 +11922,19 @@ Considerando as taxas de mercado atuais (**IPCA + 6,0% a.a.** e **IPCA + 6,5% a.
       inpTaxa.value = Number(quote.taxa).toFixed(2);
       inpTaxa.dataset.autoQuoteTaxa = inpTaxa.value;
     }
+    recalcularSimulador2055();
+  }
+
+  function syncSim2055ModoAporteUI() {
+    const btnTit = document.getElementById('btnSimModoTitulos');
+    const btnVal = document.getElementById('btnSimModoValor');
+    if (btnTit) btnTit.className = currentSim2055ModoAporte === 'titulos' ? 'btn-matrix primary' : 'btn-matrix';
+    if (btnVal) btnVal.className = currentSim2055ModoAporte === 'valor' ? 'btn-matrix primary' : 'btn-matrix';
+  }
+
+  function setSim2055ModoAporte(modo) {
+    currentSim2055ModoAporte = modo === 'valor' ? 'valor' : 'titulos';
+    syncSim2055ModoAporteUI();
     recalcularSimulador2055();
   }
 
@@ -12032,8 +12050,32 @@ Considerando as taxas de mercado atuais (**IPCA + 6,0% a.a.** e **IPCA + 6,5% a.
     const puNaConversao = puTitulo * fatorCapitalizacao;
     const totalTitulosAcumulados = puNaConversao > 0 ? (vpSaques / puNaConversao) : 0;
     const titulosJaAcumulados = puTitulo > 0 ? (saldoAtual / puTitulo) : 0;
+    const titulosFaltantes = Math.max(0, totalTitulosAcumulados - titulosJaAcumulados);
+    const titulosFixosPorMes = mesesAcumulacao > 0 ? (titulosFaltantes / mesesAcumulacao) : titulosFaltantes;
+    const aporteHojePorTitulos = titulosFixosPorMes * puTitulo;
+    const aporteEm5AnosPorTitulos = aporteHojePorTitulos * Math.pow(1 + taxaReal, Math.min(5, prazo.anosFracionados));
+    const aporteEm10AnosPorTitulos = aporteHojePorTitulos * Math.pow(1 + taxaReal, Math.min(10, prazo.anosFracionados));
+    const aporteEm20AnosPorTitulos = aporteHojePorTitulos * Math.pow(1 + taxaReal, Math.min(20, prazo.anosFracionados));
 
-    return { aporteMensal, vpSaques, titulosPorMes, totalTitulosAcumulados, titulosJaAcumulados, puNaConversao, fvSaldoAtual, fatorCapitalizacao, rendaBrutaNecessaria, rMes, prazo };
+    return {
+      aporteMensal,
+      vpSaques,
+      titulosPorMes,
+      totalTitulosAcumulados,
+      titulosJaAcumulados,
+      titulosFaltantes,
+      titulosFixosPorMes,
+      aporteHojePorTitulos,
+      aporteEm5AnosPorTitulos,
+      aporteEm10AnosPorTitulos,
+      aporteEm20AnosPorTitulos,
+      puNaConversao,
+      fvSaldoAtual,
+      fatorCapitalizacao,
+      rendaBrutaNecessaria,
+      rMes,
+      prazo
+    };
   }
 
   // Lê os parâmetros salvos (localStorage) mesclando com o que estiver na tela do simulador.
@@ -12060,21 +12102,26 @@ Considerando as taxas de mercado atuais (**IPCA + 6,0% a.a.** e **IPCA + 6,5% a.
       saldoAtual: ler('sim2055SaldoAtual', 'saldoAtual', 1318.89),
       rendaDesejada: ler('sim2055RendaDesejada', 'rendaDesejada', 6519.11),
       meta: salvos.meta || currentSim2055Meta || 2,
+      modoAporte: salvos.modoAporte === 'valor' ? 'valor' : (salvos.modoAporte === 'titulos' ? 'titulos' : currentSim2055ModoAporte),
       salvoEm: salvos.salvoEm || ''
     };
   }
 
-  // v130/v176: os 3 cards do banner (Investimentos) usam taxa, PU, saldo atual e prazo restante real até 15/01/2055.
+  // v130/v178: os 3 cards do banner (Investimentos) usam a estratégia escolhida (por títulos fixos/mês por padrão).
   function atualizarCardsMetas2055() {
     const params = parametrosSimulador2055();
     const prazo = getPrazoTesouro2055();
+    const porTitulos = params.modoAporte !== 'valor';
     let algum = false;
 
     METAS_2055.forEach(meta => {
       const rendaEl = document.getElementById(meta.rendaEl);
       const aporteEl = document.getElementById(meta.aporteEl);
       const calc = calcularAporte2055(meta.renda, params);
-      const aporteTxt = `~R$ ${Math.round(calc.aporteMensal).toLocaleString('pt-BR')}/mês`;
+      const titFixoFmt = (calc.titulosFixosPorMes || 0).toFixed(2).replace('.', ',');
+      const aporteTxt = porTitulos
+        ? `${titFixoFmt} tít./mês (~R$ ${Math.round(calc.aporteHojePorTitulos || 0).toLocaleString('pt-BR')} hoje)`
+        : `~R$ ${Math.round(calc.aporteMensal).toLocaleString('pt-BR')}/mês`;
       const rendaTxt = `${formatBRL(meta.renda)}/mês`;
       if (rendaEl) { rendaEl.textContent = rendaTxt; algum = true; }
       if (aporteEl) { aporteEl.textContent = aporteTxt; algum = true; }
@@ -12084,16 +12131,17 @@ Considerando as taxas de mercado atuais (**IPCA + 6,0% a.a.** e **IPCA + 6,5% a.
         card.setAttribute('title',
           'Clique para simular esta meta\n' +
           `Prazo restante: ${prazo.labelAcumulacao} (${prazo.mesesAcumulacao} meses até ${prazo.dataConversao})\n` +
-          `Aporte calculado com IPCA + ${params.taxaReal.toFixed(2).replace('.', ',')}% a.a. • ` +
-          `saldo atual ${formatBRL(params.saldoAtual)} • PU ${formatBRL(params.puTitulo)}\n` +
-          `Patrimônio necessário em 2055: ${formatBRL(calc.vpSaques)} (~${calc.titulosPorMes.toFixed(2).replace('.', ',')} títulos/mês)`
+          `Por títulos fixos: ${titFixoFmt} títulos/mês (${formatBRL(calc.aporteHojePorTitulos || 0)} hoje, cresce c/ PU)\n` +
+          `Por valor fixo em R$: ${formatBRL(calc.aporteMensal)}/mês\n` +
+          `Total necessário em 2055: ${(calc.totalTitulosAcumulados || 0).toFixed(1).replace('.', ',')} títulos (${formatBRL(calc.vpSaques)})`
         );
       }
     });
 
     const rodape = document.getElementById('simMetasParametros');
     if (rodape) {
-      rodape.textContent = `Prazo restante: ${prazo.labelCurta} (${prazo.mesesAcumulacao}m até jan/2055) • IPCA + ${params.taxaReal.toFixed(2).replace('.', ',')}% a.a. • saldo ${formatBRL(params.saldoAtual)} • PU ${formatBRL(params.puTitulo)}`;
+      const modoLabel = porTitulos ? 'Modo: Títulos fixos/mês' : 'Modo: Valor fixo em R$';
+      rodape.textContent = `${modoLabel} • Prazo: ${prazo.labelCurta} (${prazo.mesesAcumulacao}m) • IPCA + ${params.taxaReal.toFixed(2).replace('.', ',')}% a.a. • PU ${formatBRL(params.puTitulo)}`;
     }
     return algum;
   }
@@ -12106,11 +12154,17 @@ Considerando as taxas de mercado atuais (**IPCA + 6,0% a.a.** e **IPCA + 6,5% a.
 
     const calc = calcularAporte2055(rendaDesejada, { taxaReal: taxaRealAnual * 100, saldoAtual: saldoAtualRenda, puTitulo });
     const prazo = calc.prazo || getPrazoTesouro2055();
+    const porTitulos = currentSim2055ModoAporte !== 'valor';
     const aporteMensal = calc.aporteMensal;
     const vpSaques = calc.vpSaques;
-    const titulosPorMes = calc.titulosPorMes;
+    const titulosPorMesHojeValorFixo = calc.titulosPorMes;
+    const titulosFixosPorMes = calc.titulosFixosPorMes || 0;
+    const aporteHojePorTitulos = calc.aporteHojePorTitulos || 0;
     const totalTitulosAcumulados = calc.totalTitulosAcumulados || 0;
     const titulosJaAcumulados = calc.titulosJaAcumulados || 0;
+    const titulosFaltantes = calc.titulosFaltantes || Math.max(0, totalTitulosAcumulados - titulosJaAcumulados);
+
+    syncSim2055ModoAporteUI();
 
     // Atualiza prazo restante dinâmico no modal
     const elPrazoBadge = document.getElementById('sim2055PrazoLabel');
@@ -12122,19 +12176,57 @@ Considerando as taxas de mercado atuais (**IPCA + 6,0% a.a.** e **IPCA + 6,5% a.
       elResHeader.textContent = `📊 Resultado da Simulação (${prazo.labelAcumulacao} • ${prazo.mesesAcumulacao} meses restantes):`;
     }
 
-    // Atualiza KPIs visuais
+    // Atualiza KPIs visuais conforme a estratégia escolhida
+    const elAporteTitle = document.getElementById('simResAporteTitle');
     const elAporte = document.getElementById('simResAporteMensal');
+    const elAporteSub = document.getElementById('simResAporteSub');
+    const elTitulosTitle = document.getElementById('simResTitulosTitle');
     const elTitulosMes = document.getElementById('simResTitulosMes');
+    const elTitulosSub = document.getElementById('simResTitulosSub');
     const elTotalTitulos = document.getElementById('simResTotalTitulos');
     const elTotalTitulosSub = document.getElementById('simResTotalTitulosSub');
     const elMontanteFinal = document.getElementById('simResMontanteFinal');
+    const elCurva = document.getElementById('sim2055CurvaAporte');
 
-    if (elAporte) elAporte.textContent = formatBRL(aporteMensal);
-    if (elTitulosMes) elTitulosMes.textContent = (titulosPorMes).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' títulos';
-    if (elTotalTitulos) elTotalTitulos.textContent = (totalTitulosAcumulados).toLocaleString('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 1 }) + ' títulos';
+    const fmt2 = (n) => Number(n || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    const fmt1 = (n) => Number(n || 0).toLocaleString('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+
+    if (porTitulos) {
+      if (elAporteTitle) elAporteTitle.textContent = 'APORTE HOJE (POR TÍTULOS)';
+      if (elAporte) elAporte.textContent = formatBRL(aporteHojePorTitulos);
+      if (elAporteSub) elAporteSub.textContent = `sobe c/ o PU • fixo em R$: ${formatBRL(aporteMensal)}`;
+      if (elTitulosTitle) elTitulosTitle.textContent = 'TÍTULOS / MÊS (FIXO)';
+      if (elTitulosMes) elTitulosMes.textContent = `${fmt2(titulosFixosPorMes)} títulos`;
+      if (elTitulosSub) elTitulosSub.textContent = `constante por ${prazo.mesesAcumulacao} meses`;
+      if (elCurva) {
+        elCurva.style.display = 'block';
+        elCurva.innerHTML =
+          `📈 <strong>Evolução estimada do aporte mensal (em R$ de hoje) comprando ${fmt2(titulosFixosPorMes)} tít./mês:</strong> ` +
+          `Hoje <strong style="color:var(--matrix-green);">${formatBRL(aporteHojePorTitulos)}</strong> → ` +
+          `+5 anos <strong>${formatBRL(calc.aporteEm5AnosPorTitulos)}</strong> → ` +
+          `+10 anos <strong>${formatBRL(calc.aporteEm10AnosPorTitulos)}</strong> → ` +
+          `+20 anos <strong>${formatBRL(calc.aporteEm20AnosPorTitulos)}</strong>`;
+      }
+    } else {
+      if (elAporteTitle) elAporteTitle.textContent = 'APORTE MENSAL (FIXO R$)';
+      if (elAporte) elAporte.textContent = formatBRL(aporteMensal);
+      if (elAporteSub) elAporteSub.textContent = 'fixo em R$ de hoje até dez/2054';
+      if (elTitulosTitle) elTitulosTitle.textContent = 'TÍTULOS HOJE';
+      if (elTitulosMes) elTitulosMes.textContent = `${fmt2(titulosPorMesHojeValorFixo)} títulos`;
+      if (elTitulosSub) elTitulosSub.textContent = `hoje • média ${fmt2(titulosFixosPorMes)}/mês até 2055`;
+      if (elCurva) {
+        elCurva.style.display = 'block';
+        elCurva.innerHTML =
+          `💡 <strong>Comparativo:</strong> se preferir começar menor e crescer junto com a carreira, ` +
+          `comprar <strong style="color:var(--cyan);">${fmt2(titulosFixosPorMes)} títulos fixos/mês</strong> custa apenas ` +
+          `<strong style="color:var(--matrix-green);">${formatBRL(aporteHojePorTitulos)}/mês hoje</strong>.`;
+      }
+    }
+
+    if (elTotalTitulos) elTotalTitulos.textContent = `${fmt1(totalTitulosAcumulados)} títulos`;
     if (elTotalTitulosSub) {
       elTotalTitulosSub.textContent = titulosJaAcumulados > 0
-        ? `você já tem ~${titulosJaAcumulados.toLocaleString('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 1 })} títulos`
+        ? `você tem ~${fmt1(titulosJaAcumulados)} • faltam ${fmt1(titulosFaltantes)}`
         : 'títulos Renda+ 2055 na conversão';
     }
     if (elMontanteFinal) elMontanteFinal.textContent = formatBRL(vpSaques);
@@ -12149,6 +12241,7 @@ Considerando as taxas de mercado atuais (**IPCA + 6,0% a.a.** e **IPCA + 6,5% a.
         vales: parseFloat(document.getElementById('sim2055Vales')?.value) || 3350.00,
         saldoAtual: saldoAtualRenda,
         meta: currentSim2055Meta,
+        modoAporte: currentSim2055ModoAporte,
         salvoEm: new Date().toISOString()
       };
       localStorage.setItem(SIMULADOR_2055_STORAGE_KEY, JSON.stringify(params));
@@ -12169,6 +12262,7 @@ Considerando as taxas de mercado atuais (**IPCA + 6,0% a.a.** e **IPCA + 6,5% a.
       vales: parseFloat(document.getElementById('sim2055Vales')?.value) || 3350.00,
       saldoAtual: parseFloat(document.getElementById('sim2055SaldoAtual')?.value) || 1318.89,
       meta: currentSim2055Meta,
+      modoAporte: currentSim2055ModoAporte,
       salvoEm: new Date().toISOString()
     };
 
@@ -12713,6 +12807,7 @@ Considerando as taxas de mercado atuais (**IPCA + 6,0% a.a.** e **IPCA + 6,5% a.
     initSwipeNavigation,
     abrirSimuladorAposentadoria2055,
     setSim2055Meta,
+    setSim2055ModoAporte,
     onSim2055CustomRendaInput,
     fecharSimuladorAposentadoria2055,
     populateModalEmprestimoMeses,
