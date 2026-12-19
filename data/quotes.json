@@ -1,0 +1,35 @@
+{
+  "geradoEm": "2026-12-19T00:02:27.614Z",
+  "quotes": [
+    {
+      "ticker": "CSNA3",
+      "ok": true,
+      "moeda": "BRL",
+      "fechamento": 2.68,
+      "fechamentoData": "2026-12-17",
+      "atual": 2.77,
+      "atualEm": "2026-12-18T21:12:31.000Z",
+      "fonte": "Yahoo Finance (GitHub Actions)"
+    },
+    {
+      "ticker": "MGLU3",
+      "ok": true,
+      "moeda": "BRL",
+      "fechamento": 8.8,
+      "fechamentoData": "2026-12-17",
+      "atual": 8.95,
+      "atualEm": "2026-12-18T21:05:39.000Z",
+      "fonte": "Yahoo Finance (GitHub Actions)"
+    }
+  ],
+  "tesouroRenda2055": {
+    "titulo": "Tesouro RendA+ Aposentadoria Extra 2055",
+    "pu": 387.53,
+    "taxa": 7.1,
+    "investMin": 3.87,
+    "vencimento": "15/12/2074",
+    "fonte": "Tesouro Direto (GitHub Actions)",
+    "aoVivo": true,
+    "atualizadoEm": "2026-12-19T00:02:27.614Z"
+  }
+}
