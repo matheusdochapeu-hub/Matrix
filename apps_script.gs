@@ -12,12 +12,18 @@
  *    https://docs.google.com/spreadsheets/d/1imbffaHJJIIZDqFbTwCJS7_TPUJAvRhcBWPtURYoMwU/edit
  * 2. Clique em Extensões > Apps Script.
  * 3. Cole este código completo no editor e salve (Ctrl+S).
- * 4. Clique em Implantar > Gerenciar implantações > Editar (ícone de lápis) >
+ * 4. Em Configurações do projeto > Propriedades do Script, defina MATRIX_TOKEN
+ *    com um valor aleatório forte. O código NÃO tem token padrão (falha fechado)
+ *    e o token antigo está revogado.
+ * 5. No GitHub, cadastre o mesmo valor no secret MATRIX_TOKEN (workflow de cotações).
+ * 6. Clique em Implantar > Gerenciar implantações > Editar (ícone de lápis) >
  *    Versão: "Nova versão" > Implantar (ou "Nova implantação" se for a primeira vez).
+ * 7. No app, em Backup & Conexões, informe o mesmo token.
  * ============================================================================
  */
 
-var SHARED_SECRET = "MatrixReloaded2026!"; // Altere para seu segredo preferido
+// SHA-256 dos tokens já vazados em commits públicos: nunca devem voltar a ser aceitos.
+var REVOKED_SECRET_HASHES = ["825a78bca120ef4c6a2e5a88f61cc5c1c9b7c9c60076032704c9027c6bd9cfdf"];
 var DEFAULT_SPREADSHEET_ID = "1imbffaHJJIIZDqFbTwCJS7_TPUJAvRhcBWPtURYoMwU"; // Matrix Finance 360
 var SHEET_LANCAMENTOS = "Lancamentos";
 var SHEET_INVESTIMENTOS = "Investimentos";
@@ -31,17 +37,45 @@ var HEADERS_LANCAMENTOS = ["ID", "Ano", "Mes", "Tipo", "Nome", "Valor", "Pago", 
 var HEADERS_INVESTIMENTOS = ["ID", "Ativo", "Corretora", "Categoria", "ValorAtual", "Status", "AtualizadoEm"];
 var HEADERS_HOLERITES = ["Competencia", "Orgao", "Cargo", "Vencimentos", "Descontos", "Liquido", "FGTS", "AtualizadoEm"];
 
+function sha256Hex_(value) {
+  try {
+    var digest = Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, String(value), Utilities.Charset.UTF_8);
+    var hex = "";
+    for (var i = 0; i < digest.length; i++) {
+      var b = digest[i] < 0 ? digest[i] + 256 : digest[i];
+      var h = b.toString(16);
+      hex += (h.length === 1 ? "0" : "") + h;
+    }
+    return hex;
+  } catch (e) { return ""; }
+}
+
 function getSecretToken() {
   try {
-    var prop = PropertiesService.getScriptProperties().getProperty("MATRIX_TOKEN");
-    if (prop) return prop;
+    var prop = String(PropertiesService.getScriptProperties().getProperty("MATRIX_TOKEN") || "").trim();
+    if (!prop) return "";
+    var hash = sha256Hex_(prop);
+    if (hash && REVOKED_SECRET_HASHES.indexOf(hash) === -1) return prop;
   } catch (e) {}
-  return SHARED_SECRET;
+  return "";
+}
+
+function constantTimeEquals_(a, b) {
+  var sa = String(a == null ? "" : a);
+  var sb = String(b == null ? "" : b);
+  var diff = sa.length ^ sb.length;
+  var n = Math.max(sa.length, sb.length);
+  for (var i = 0; i < n; i++) {
+    var ca = i < sa.length ? sa.charCodeAt(i) : 0;
+    var cb = i < sb.length ? sb.charCodeAt(i) : 0;
+    diff |= ca ^ cb;
+  }
+  return diff === 0;
 }
 
 function isAuthorized(e) {
   var secret = getSecretToken();
-  if (!secret) return true;
+  if (!secret) return false;
   var token = (e && e.parameter && e.parameter.token) || "";
   if (!token && e && e.postData && e.postData.contents) {
     try {
@@ -49,7 +83,7 @@ function isAuthorized(e) {
       token = body.token || "";
     } catch (err) {}
   }
-  return token === secret;
+  return constantTimeEquals_(token, secret);
 }
 
 function getTargetSpreadsheet(e) {

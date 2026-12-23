@@ -13,7 +13,10 @@ import { writeFileSync, mkdirSync, existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 
 const BACKUP_URL = 'https://script.google.com/macros/s/AKfycbyTXjWm4651tmwl4AujcG299cHBYGmECtLKoTruRaI7y9kzNOKr58QeKp0O46Erxb7DFQ/exec';
-const TOKEN = process.env.MATRIX_TOKEN || 'MatrixReloaded2026!';
+const TOKEN = (process.env.MATRIX_TOKEN || '').trim();
+if (!TOKEN) {
+  console.warn('[quotes] MATRIX_TOKEN ausente; usando tickers de fallback (configure o secret MATRIX_TOKEN para ler a carteira).');
+}
 const FALLBACK_TICKERS = ['CSNA3', 'MGLU3'];
 const OUT = path.join(process.cwd(), 'data', 'quotes.json');
 
@@ -31,6 +34,10 @@ function tickerDe(item) {
 
 async function tickersDaCarteira() {
   try {
+    if (!TOKEN) {
+      log('sem token; usando fallback');
+      return FALLBACK_TICKERS;
+    }
     const url = `${BACKUP_URL}?action=get_state&token=${encodeURIComponent(TOKEN)}&_t=${Date.now()}`;
     const res = await fetch(url, { headers: { 'User-Agent': 'matrix-quotes-bot' } });
     if (!res.ok) throw new Error(`HTTP ${res.status}`);

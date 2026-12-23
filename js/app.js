@@ -4,6 +4,12 @@
  * amortizações da Caixa, investimentos e interface Matrix clean.
  */
 
+function escapeHtml(value) {
+  return String(value == null ? '' : value).replace(/[&<>"']/g, function (c) {
+    return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+  });
+}
+
 const MatrixApp = (function () {
   let currentYear = '2026';
   let currentMonth = 'Novembro';
@@ -2055,7 +2061,7 @@ const MatrixApp = (function () {
       if (el) {
         el.addEventListener('change', () => {
           const cloudUrl = (document.getElementById('cfgCloudUrl')?.value || '').trim();
-          const cloudToken = (document.getElementById('cfgCloudToken')?.value || 'MatrixReloaded2026!').trim();
+          const cloudToken = (document.getElementById('cfgCloudToken')?.value || '').trim();
           SyncEngine.saveConfig({ cloudUrl, cloudToken });
           if (cloudUrl) SyncEngine.queueSync();
         });
@@ -4163,8 +4169,8 @@ const MatrixApp = (function () {
                 <tbody>
                   ${itensDoMes.map(it => `
                     <tr>
-                      <td><strong>${it.desc}</strong></td>
-                      <td><span class="status-badge" style="font-size:9.5px;">${it.categoria || 'Geral'}</span></td>
+                      <td><strong>${escapeHtml(it.desc)}</strong></td>
+                      <td><span class="status-badge" style="font-size:9.5px;">${escapeHtml(it.categoria || 'Geral')}</span></td>
                       <td>${it.tag === 'parc' ? '📦 Parcelado' : '⚡ À vista'}</td>
                       <td style="text-align:right;font-weight:bold;color:var(--rose);">${formatBRL(it.valor)}</td>
                     </tr>
@@ -4191,7 +4197,7 @@ const MatrixApp = (function () {
                 return `
                   <div>
                     <div style="display:flex;justify-content:space-between;font-size:11.5px;margin-bottom:3px;">
-                      <span>${conf.icon} <strong>${catName}</strong></span>
+                      <span>${conf.icon} <strong>${escapeHtml(catName)}</strong></span>
                       <span><strong>${formatBRL(val)}</strong> <span style="color:var(--text-muted);">(${pct}%)</span></span>
                     </div>
                     <div style="width:100%;height:7px;background:rgba(255,255,255,0.06);border-radius:4px;overflow:hidden;">
@@ -5129,10 +5135,10 @@ ${avisoPendente}
           return `
           <tr class="${(f.pago || jaRetidoNoHolerite || isProvisaoConsumida) ? 'paid' : ''}">
             <td class="desc-col" style="cursor:pointer;" onclick="MatrixApp.editItemByIndex('${currentYear}', '${currentMonth}', 'fixo', ${i})" title="Toque para editar este lançamento">
-              <strong>${f.nome}</strong> ${isScarletTransf ? `<span style="font-size:10.5px;color:var(--cyan);font-weight:normal;" title="Transferência da conta USP para pagamento da fatura Nubank da Scarlet">(Fatura Nubank)</span>` : ''}
+              <strong>${escapeHtml(f.nome)}</strong> ${isScarletTransf ? `<span style="font-size:10.5px;color:var(--cyan);font-weight:normal;" title="Transferência da conta USP para pagamento da fatura Nubank da Scarlet">(Fatura Nubank)</span>` : ''}
               <div class="item-meta-row">
                 ${renderOrigemBadge(f.conta, f.renda, f.nome)}
-                ${(f.categoria || isScarletTransf) ? `<span class="cat-pill" ${isScarletTransf ? 'title="Transferência para pagar fatura Nubank da Scarlet"' : ''}>${isScarletTransf ? '💳 Cartão Nubank' : f.categoria}</span>` : ''}
+                ${(f.categoria || isScarletTransf) ? `<span class="cat-pill" ${isScarletTransf ? 'title="Transferência para pagar fatura Nubank da Scarlet"' : ''}>${isScarletTransf ? '💳 Cartão Nubank' : escapeHtml(f.categoria)}</span>` : ''}
                 ${renderDataPrevistaBadge(f.dataPrevista, f.pago, false)}
                 ${renderRecorrenciaBadge(f)}
                 ${isFatura ? `<span class="lock-pill" style="font-size:9px;padding:1px 5px;">🔒 Faturas Live</span>` : ''}
@@ -5213,10 +5219,10 @@ ${avisoPendente}
           return `
           <tr class="${o.pago ? 'paid' : ''}">
             <td class="desc-col" style="cursor:pointer;" onclick="MatrixApp.editItemByIndex('${currentYear}', '${currentMonth}', 'outro', ${i})" title="Toque para editar este lançamento">
-              <strong>${o.nome}</strong> ${isScarletTransf ? `<span style="font-size:10.5px;color:var(--cyan);font-weight:normal;" title="Transferência da conta USP para pagamento da fatura Nubank da Scarlet">(Fatura Nubank)</span>` : ''}
+              <strong>${escapeHtml(o.nome)}</strong> ${isScarletTransf ? `<span style="font-size:10.5px;color:var(--cyan);font-weight:normal;" title="Transferência da conta USP para pagamento da fatura Nubank da Scarlet">(Fatura Nubank)</span>` : ''}
               <div class="item-meta-row">
                 ${renderOrigemBadge(o.conta, o.renda, o.nome)}
-                ${(o.categoria || isScarletTransf) ? `<span class="cat-pill" ${isScarletTransf ? 'title="Transferência para pagar fatura Nubank da Scarlet"' : ''}>${isScarletTransf ? '💳 Cartão Nubank' : o.categoria}</span>` : ''}
+                ${(o.categoria || isScarletTransf) ? `<span class="cat-pill" ${isScarletTransf ? 'title="Transferência para pagar fatura Nubank da Scarlet"' : ''}>${isScarletTransf ? '💳 Cartão Nubank' : escapeHtml(o.categoria)}</span>` : ''}
                 ${renderDataPrevistaBadge(o.dataPrevista, o.pago, false)}
                 ${renderRecorrenciaBadge(o)}
                 ${isFatura ? `<span class="lock-pill" style="font-size:9px;padding:1px 5px;">🔒 Faturas Live</span>` : ''}
@@ -5261,10 +5267,10 @@ ${avisoPendente}
           return `
           <tr class="${f.pago ? 'paid' : ''}">
             <td class="desc-col" style="cursor:pointer;" onclick="MatrixApp.editItemByIndex('${currentYear}', '${currentMonth}', '${t}', ${i})" title="Toque para editar este lançamento da Scarlet">
-              <strong style="color:var(--text-bright);">${f.nome}</strong>
+              <strong style="color:var(--text-bright);">${escapeHtml(f.nome)}</strong>
               <div class="item-meta-row">
                 <span class="bank-pill" style="color:var(--purple);border-color:rgba(192,132,252,0.35);background:rgba(192,132,252,0.08);">👩‍⚕️ Ganhos Scarlet</span>
-                ${f.categoria ? `<span class="cat-pill" style="color:var(--purple);border-color:rgba(192,132,252,0.3);">${f.categoria}</span>` : ''}
+                ${f.categoria ? `<span class="cat-pill" style="color:var(--purple);border-color:rgba(192,132,252,0.3);">${escapeHtml(f.categoria)}</span>` : ''}
                 ${renderDataPrevistaBadge(f.dataPrevista, f.pago, false)}
                 ${renderRecorrenciaBadge(f)}
               </div>
@@ -5401,14 +5407,14 @@ ${avisoPendente}
           <tr class="${r.pago ? 'paid' : ''}" style="${rowBg}">
             <td class="desc-col" style="cursor:pointer;" onclick="MatrixApp.editItemByIndex('${currentYear}', '${currentMonth}', 'receita', ${i})" title="Toque para editar esta receita">
               <div style="display:flex;align-items:center;gap:4px;flex-wrap:wrap;">
-                <strong>${r.nome}</strong>
+                <strong>${escapeHtml(r.nome)}</strong>
                 ${daScarlet ? `<span class="cat-pill" style="background:rgba(192,132,252,0.16);color:var(--purple);border:1px solid rgba(192,132,252,0.45);font-size:8.5px;" title="Receita da Scarlet — contabilizada no card Sobra Scarlet (não soma nos ganhos do Matheus)">👩‍⚕️ SCARLET</span>` : ''}
                 ${vinculadoHolerite ? `<span class="cat-pill" style="background:rgba(0,255,102,0.12);color:var(--matrix-green);border:1px solid rgba(0,255,102,0.38);font-size:8.5px;" title="Valor sincronizado automaticamente com o holerite lançado em ${currentMonth}/${currentYear}">📄 HOLERITE</span>` : ''}
                 ${naoPecunia ? `<span class="cat-pill" style="background:rgba(251,191,36,0.15);color:var(--amber);border:1px solid rgba(251,191,36,0.4);font-size:8.5px;" title="Benefício de Alimentação: não é dinheiro em pecúnia para pagar contas bancárias">🛒 NÃO-PECÚNIA</span>` : ''}
               </div>
               <div class="item-meta-row">
                 ${renderOrigemBadge(r.conta, r.renda, r.nome)}
-                <span class="cat-pill">${r.categoria || (naoPecunia ? 'Benefício' : 'Receita')}</span>
+                <span class="cat-pill">${escapeHtml(r.categoria || (naoPecunia ? 'Benefício' : 'Receita'))}</span>
                 ${renderDataPrevistaBadge(r.dataPrevista, r.pago, true)}
                 ${renderRecorrenciaBadge(r)}
               </div>
@@ -11030,7 +11036,7 @@ function onModalCategoriaChange(catVal) {
 
   function saveCloudSettings() {
     const cloudUrl = (document.getElementById('cfgCloudUrl')?.value || '').trim();
-    const cloudToken = (document.getElementById('cfgCloudToken')?.value || 'MatrixReloaded2026!').trim();
+    const cloudToken = (document.getElementById('cfgCloudToken')?.value || '').trim();
     SyncEngine.saveConfig({ cloudUrl, cloudToken });
     if (!cloudUrl) {
       SyncEngine.updateStatusUI('offline');
@@ -11061,7 +11067,7 @@ function onModalCategoriaChange(catVal) {
 
   async function testCloudConnection() {
     const cloudUrl = (document.getElementById('cfgCloudUrl')?.value || '').trim();
-    const cloudToken = (document.getElementById('cfgCloudToken')?.value || 'MatrixReloaded2026!').trim();
+    const cloudToken = (document.getElementById('cfgCloudToken')?.value || '').trim();
     SyncEngine.saveConfig({ cloudUrl, cloudToken });
     const res = await SyncEngine.pingCloud();
     if (res.success) {
@@ -11074,7 +11080,7 @@ function onModalCategoriaChange(catVal) {
 
   async function forceSyncToCloud() {
     const cloudUrl = (document.getElementById('cfgCloudUrl')?.value || '').trim();
-    const cloudToken = (document.getElementById('cfgCloudToken')?.value || 'MatrixReloaded2026!').trim();
+    const cloudToken = (document.getElementById('cfgCloudToken')?.value || '').trim();
     SyncEngine.saveConfig({ cloudUrl, cloudToken });
     const res = await SyncEngine.syncToCloud();
     if (res && res.success) {
@@ -11088,7 +11094,7 @@ function onModalCategoriaChange(catVal) {
 
   async function forceFetchFromCloud() {
     const cloudUrl = (document.getElementById('cfgCloudUrl')?.value || '').trim();
-    const cloudToken = (document.getElementById('cfgCloudToken')?.value || 'MatrixReloaded2026!').trim();
+    const cloudToken = (document.getElementById('cfgCloudToken')?.value || '').trim();
     SyncEngine.saveConfig({ cloudUrl, cloudToken });
     if (confirm('Deseja puxar os dados mais recentes do Google Sheets e substituir a memória local?')) {
       const res = await SyncEngine.fetchFromCloud({ force: true });

@@ -756,7 +756,7 @@ instante antes de o puxão dos apps satélites fixar os números reais. Duas fon
   (`AKfycbyTXjWm4651tmwl4AujcG299cHBYGmECtLKoTruRaI7y9kzNOKr58QeKp0O46Erxb7DFQ`).
 - `getConfig().cloudUrl` = `localStorage` → fallback para esse default, então o `init()` já dispara
   `fetchFromCloud()` ao abrir (antes, sem URL, o app abria em modo offline e usava apenas o cache local).
-- O token continua vindo de `localStorage` (default `MatrixReloaded2026!`); a URL sozinha não grava nada.
+- O token continua vindo de `localStorage` (sem default no código); a URL sozinha não grava nada. O token antigo foi revogado — configure o novo em Backup & Conexões e no `MATRIX_TOKEN` do Apps Script.
 
 ### 🛠️ 2) VA/VR não mostram mais valor velho até a nuvem responder
 - Novo `maracajuFreshNestaSessao`: só vira `true` quando o **Casa Maracaju responde** de fato

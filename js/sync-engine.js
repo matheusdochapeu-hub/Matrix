@@ -64,7 +64,7 @@ const SyncEngine = (function () {
     }
     return {
       cloudUrl,
-      cloudToken: (localStorage.getItem(STORAGE_KEYS.cloudToken) || 'MatrixReloaded2026!').trim(),
+      cloudToken: (localStorage.getItem(STORAGE_KEYS.cloudToken) || '').trim(),
       lastSync: localStorage.getItem(STORAGE_KEYS.lastSync) || '',
       spreadsheetId: DEFAULT_SPREADSHEET_ID,
       spreadsheetUrl: DEFAULT_SPREADSHEET_URL,
